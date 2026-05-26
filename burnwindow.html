@@ -1296,7 +1296,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
       <div class="bw-wordmark"><span class="bw-burn">Burn</span><span class="bw-window">Window</span></div>
       <div class="bw-sub">Fire Prescription Dashboard</div>
     </div>
-    <span class="bw-version">v1.0.3</span>
+    <span class="bw-version">v1.0.4</span>
   </div>
   <div class="topbar-right">
     <span class="tbar-time" id="clockEl">—</span>
@@ -1313,7 +1313,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
 <div class="about-overlay" id="aboutOverlay" onclick="if(event.target===this)closeAbout()">
   <div class="about-box">
     <div class="about-title">🔥 BurnWindow</div>
-    <div class="about-sub">v1.0.3 · Prescribed Fire Decision Dashboard · Open Source (GPL v3)</div>
+    <div class="about-sub">v1.0.4 · Prescribed Fire Decision Dashboard · Open Source (GPL v3)</div>
 
     <div class="about-section">
       BurnWindow is an open-source, browser-based go/no-go decision support tool for prescribed fire managers.
@@ -1935,6 +1935,7 @@ function onFuelTypeChange(sel){
 
 // ═══ CACHE ═══════════════════════════════════════════════════════════════
 function cget(k){try{const i=JSON.parse(localStorage.getItem('bwc2_'+k)||'null');if(i&&Date.now()-i.ts<CACHE_TTL)return i.d;}catch(e){}return null;}
+function cget_stale(k){try{const i=JSON.parse(localStorage.getItem('bwc2_'+k)||'null');if(i)return i.d;}catch(e){}return null;}
 function cset(k,d){try{localStorage.setItem('bwc2_'+k,JSON.stringify({ts:Date.now(),d}));}catch(e){}}
 function cclear(){
   // Clear Open-Meteo / NWS caches (bwc2_ prefix)
@@ -1966,7 +1967,11 @@ async function fetchWeather(lat,lon){
     if(!r.ok)throw new Error(`Weather fetch failed (HTTP ${r.status})`);
     const d=await r.json();cset(k,d);return d;
   }
-  return _doFetch(1);
+  try{ return await _doFetch(1); }catch(e){
+    const stale=cget_stale(k);
+    if(stale){stale._stale=true;return stale;}
+    throw e;
+  }
 }
 
 async function fetchAlerts(lat,lon){
@@ -3197,12 +3202,15 @@ async function testGlffToken(){
   if(btn){ btn.disabled = true; btn.textContent = '…'; }
   setTokenStatus('Testing…', '');
   try{
-    // KDTW = Detroit Metro ASOS — major NWS station, reliably accessible on free tier.
-    // &within=1440 is required — free tier blocks queries without a time window.
-    const url = 'https://api.synopticdata.com/v2/stations/latest'
-              + '?stid=KDTW&within=1440&token=' + encodeURIComponent(token);
+    // Use Synoptic's /auth endpoint — validates the token without querying station data,
+    // avoiding tier-based 403s that appear when testing against restricted station types.
+    const url = 'https://api.synopticdata.com/v2/auth?token=' + encodeURIComponent(token);
     const resp = await fetch(url);
-    if(!resp.ok) throw new Error('HTTP ' + resp.status);
+    if(!resp.ok){
+      let detail = 'HTTP ' + resp.status;
+      try{ const errData=await resp.json(); if(errData?.SUMMARY?.RESPONSE_MESSAGE) detail+=' — '+errData.SUMMARY.RESPONSE_MESSAGE; }catch(_){}
+      throw new Error(detail);
+    }
     const data = await resp.json();
     // RESPONSE_CODE 1 = auth success, 2 = invalid token
     const code = data?.SUMMARY?.RESPONSE_CODE;
@@ -10355,6 +10363,7 @@ function renderUnits(){
         } else {
           rxws.innerHTML=`<span class="rxws-label">Window today:</span><span class="rxws-window">${windowText} (${inHours}h)</span>`;
         }
+        if(wx._stale) rxws.insertAdjacentHTML('beforeend','&nbsp;<span style="color:var(--muted);font-size:10px" title="Network unavailable — showing cached forecast">(cached)</span>');
       }
 
       // Conditions grid
