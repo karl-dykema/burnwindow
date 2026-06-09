@@ -13,7 +13,7 @@ BurnWindow is an open-source, browser-based go/no-go decision support tool for p
 - **Per-unit burn prescriptions** — RH, wind speed/direction, temperature, precip probability, gust limits, FWI component maxima
 - **Hourly 24-cell burn window** — in / marginal / out status for every hour of the day
 - **Canadian FWI System** — FFMC, DMC, DC, ISI, BUI, FWI computed from a 60-day historical weather chain (Van Wagner 1987); FWI chain uses daily minimum RH to better approximate noon conditions
-- **CFFDRS FBP System** — fuel-type-based fire behavior prediction: Rate of Spread (m/min), Head Fire Intensity (kW/m), Crown Fraction Burned, fire type (surface / intermittent / active crown)
+- **CFFDRS FBP System** — fuel-type-based fire behavior prediction: Rate of Spread displayed in m/min, ft/s, and ch/hr with pace context (Walking pace → Jogging → Running → ⚠ Evacuate); Head Fire Intensity in kW/m and BTU/ft/s with suppression context (Manual attack → Direct attack → Indirect attack → Aerial only → ⚠ Uncontrollable); Crown Fraction Burned; fire type (surface / intermittent / active crown)
 - **KBDI** — Keetch-Byram Drought Index stepped daily from forecast precipitation and temperature
 - **Dead fuel moisture (NFDRS)** — 1-hr, 10-hr, 100-hr equilibrium moisture content
 - **Ventilation Index** — boundary layer height × transport wind
