@@ -1,0 +1,23 @@
+TITLE: I built a wildfire decision dashboard as a single HTML file — no build step, no server, just open it in a browser
+
+BODY:
+Side project I've been working on: BurnWindow, a prescribed fire go/no-go dashboard for land managers. The whole thing is one self-contained HTML file — HTML, CSS, and JS, no framework, no build step, no dependencies to install.
+
+Technically it's more interesting than it sounds:
+- Implements the full Canadian FWI system (Van Wagner 1987) — walks a 60-day historical weather chain from Open-Meteo to get FFMC, DMC, DC, ISI, BUI, FWI
+- CFFDRS Fire Behavior Prediction system (rate of spread, head fire intensity, crown fraction burned) across 16 fuel types
+- KBDI (Keetch-Byram Drought Index) stepped daily from forecast data
+- Live RAWS weather station obs via Synoptic Data API
+- NIFC active fire + prescribed burn detection via ArcGIS REST
+- AirNow AQI, NWS weather alerts, Leaflet map
+- All state in localStorage, 2-hour API cache, GoatCounter + Sentry for anonymous usage/error tracking
+
+The single-file constraint was intentional — fire managers need something they can download, email to a coworker, and open in the field without IT involvement.
+
+Built largely with Claude Code — it was genuinely useful for a project like this where the domain knowledge (fire weather science) and the implementation details both needed to stay consistent across a large single file.
+
+Try it: https://karl-dykema.github.io/burnwindow/
+Download: https://github.com/karl-dykema/burnwindow/releases/download/v1.0.0/burnwindow.html
+GitHub: https://github.com/karl-dykema/burnwindow — feedback welcome, especially on the architecture tradeoffs of the single-file approach.
+
+SUGGESTED SUBREDDITS: r/webdev, r/javascript

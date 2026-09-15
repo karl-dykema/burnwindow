@@ -1,0 +1,12 @@
+Hi Karen and Holly,
+
+I've been getting into fire ecology and prescribed burning over the past couple of years and am looking forward to your presentation. I wanted to reach out beforehand to share something I've been working on.
+
+I built a browser-based fire weather dashboard called BurnWindow for monitoring multiple burn units at once — it pulls real-time weather, computes the full Canadian FWI system from a 60-day historical chain, estimates NFDRS fuel moisture values, and evaluates a burn prescription hour by hour. Being in Michigan, the Canadian fire danger rating system is what we work with, but I've tried to include the NFDRS numbers as well for broader applicability.
+
+I'd love to hear your thoughts — whether there are features that would make it more useful in practice, or how it compares to tools like the Prescribed Burn Planner in your workflow.
+
+https://karl-dykema.github.io/burnwindow/burnwindow.html
+
+Thanks for taking a look,
+Karl
