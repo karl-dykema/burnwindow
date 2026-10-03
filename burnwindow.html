@@ -3998,6 +3998,30 @@ async function airnowHttpError(resp, prefix){
   return new Error((prefix || 'HTTP ') + resp.status + (msg ? ' — ' + msg : ''));
 }
 
+// AirNow retired the old observation/latLong, observation/zipCode and
+// forecast/latLong services on Sep 30 2026 (they now return HTTP 410 Gone).
+// Replacements: aq/observation/current/ziplatlong and aq/forecast/current.
+// They ignore `distance` and return camelCase fields (parameterName,
+// nowcastAQI/aqi, reportingAreaName/reportingArea, OZONE instead of Ozone).
+const AIRNOW_OBS_URL = 'https://www.airnowapi.org/aq/observation/current/ziplatlong/';
+const AIRNOW_FC_URL  = 'https://www.airnowapi.org/aq/forecast/current/';
+
+// normAirnowRow — maps a new- or legacy-format AirNow row to the legacy shape
+// the rest of the code uses: {ParameterName, AQI, ReportingArea, StateCode, Category}.
+function normAirnowRow(r){
+  let param = r.parameterName ?? r.ParameterName ?? '';
+  if(param.toUpperCase() === 'OZONE' || param === 'O3') param = 'Ozone';
+  const aqi = r.nowcastAQI ?? r.aqi ?? r.AQI ?? -1;
+  const catNum = r.categoryNumber ?? r.Category?.Number ?? 0;
+  return {
+    ParameterName: param,
+    AQI: aqi,
+    ReportingArea: r.reportingAreaName ?? r.reportingArea ?? r.ReportingArea ?? '',
+    StateCode: r.stateCode ?? r.StateCode ?? '',
+    Category: { Number: catNum }
+  };
+}
+
 function saveAirnowToken(){
   const val = document.getElementById('airnowTokenInput')?.value?.trim();
   if(!val){ alert('Enter an AirNow API key first.'); return; }
@@ -4023,11 +4047,12 @@ async function testAirnowToken(){
   try {
     // Use the observation/zipCode endpoint as a simple connectivity test
     // Newaygo County MI area — ZIP 49337
-    const url = `https://www.airnowapi.org/aq/observation/zipCode/current/?format=application/json`
-      + `&zipCode=49337&distance=50&API_KEY=${encodeURIComponent(testKey)}`;
+    const url = AIRNOW_OBS_URL + `?format=application/json`
+      + `&zipCode=49337&API_KEY=${encodeURIComponent(testKey)}`;
     const resp = await fetch(url);
     if(!resp.ok) throw await airnowHttpError(resp);
-    const data = await resp.json();
+    const raw = await resp.json();
+    const data = Array.isArray(raw) ? raw.map(normAirnowRow) : raw;
     if(Array.isArray(data) && data.length > 0){
       const pm = data.find(d => d.ParameterName === 'PM2.5') || data[0];
       statusEl.textContent = '✓ Working — ' + pm.ParameterName + ' AQI ' + pm.AQI + ' near 49337';
@@ -4123,18 +4148,18 @@ async function fetchUnitAQI(unitIdx, lat, lon){
   el.innerHTML = '<span style="color:var(--muted);font-size:10px;font-family:var(--mono)">💨 Loading AQI…</span>';
 
   try {
-    // ── Strategy 1: real-time lat/lon observation, 100 km radius ──────────────
-    // Rural Michigan: nearest PM2.5 monitor (Grand Rapids) is ~45-55 km away.
-    // 100 km catches it while still being geographically relevant.
-    const obsUrl = `https://www.airnowapi.org/aq/observation/latLong/current/`
+    // ── Strategy 1: real-time lat/lon observation ─────────────────────────────
+    // The 2026 API picks the closest reading per pollutant within its own lookup
+    // boundary (no `distance` param), so rural units may get no rows → Strategy 2.
+    const obsUrl = AIRNOW_OBS_URL
       + `?format=application/json`
       + `&latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`
-      + `&distance=100`
       + `&API_KEY=${encodeURIComponent(key)}`;
 
     const obsResp = await fetch(obsUrl, { signal: (function(){ var c=new AbortController(); setTimeout(function(){ c.abort(); },10000); return c.signal; }()) });
     if(!obsResp.ok) throw await airnowHttpError(obsResp, 'AirNow HTTP ');
-    const obsData = await obsResp.json();
+    const obsRaw = await obsResp.json();
+    const obsData = Array.isArray(obsRaw) ? obsRaw.map(normAirnowRow) : obsRaw;
 
     if(Array.isArray(obsData) && obsData.length > 0){
       // Got real-time station data — prefer PM2.5
@@ -4150,16 +4175,16 @@ async function fetchUnitAQI(unitIdx, lat, lon){
     // The forecast endpoint uses interpolated model + monitor data and covers
     // nearly all US locations regardless of nearby physical monitors.
     const today = new Date().toISOString().split('T')[0];
-    const fcUrl = `https://www.airnowapi.org/aq/forecast/latLong/`
+    const fcUrl = AIRNOW_FC_URL
       + `?format=application/json`
       + `&latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`
       + `&date=${today}`
-      + `&distance=100`
       + `&API_KEY=${encodeURIComponent(key)}`;
 
     const fcResp = await fetch(fcUrl, { signal: (function(){ var c=new AbortController(); setTimeout(function(){ c.abort(); },10000); return c.signal; }()) });
     if(!fcResp.ok) throw await airnowHttpError(fcResp, 'AirNow forecast HTTP ');
-    const fcData = await fcResp.json();
+    const fcRaw = await fcResp.json();
+    const fcData = Array.isArray(fcRaw) ? fcRaw.map(normAirnowRow) : fcRaw;
 
     if(Array.isArray(fcData) && fcData.length > 0){
       const best = fcData.find(d => d.ParameterName === 'PM2.5')
