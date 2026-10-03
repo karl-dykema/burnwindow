@@ -1335,7 +1335,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
       <strong>Air Quality (AQI)</strong> — <a href="https://www.airnow.gov" target="_blank">AirNow</a> / EPA (requires free API key)<br>
       <strong>Active Fire Detection</strong> — <a href="https://www.nifc.gov" target="_blank">NIFC</a> (public, no key required)<br>
       <strong>Weather Alerts</strong> — <a href="https://www.weather.gov" target="_blank">NWS / weather.gov</a> (public, no key required)<br>
-      <strong>Maps</strong> — <a href="https://leafletjs.com" target="_blank">Leaflet</a> with OpenStreetMap tiles
+      <strong>Maps</strong> — <a href="https://leafletjs.com" target="_blank">Leaflet</a> with Esri World Dark Gray tiles (free, no key required)
     </div>
 
     <hr class="about-divider">
@@ -3214,23 +3214,27 @@ async function testGlffToken(){
   if(btn){ btn.disabled = true; btn.textContent = '…'; }
   setTokenStatus('Testing…', '');
   try{
-    // Use Synoptic's /auth endpoint — validates the token without querying station data,
-    // avoiding tier-based 403s that appear when testing against restricted station types.
-    const url = 'https://api.synopticdata.com/v2/auth?token=' + encodeURIComponent(token);
+    // Test against the same stations/latest endpoint the app uses for real obs.
+    // (Don't use /v2/auth — it requires the account API key, not a token, and
+    // returns 401 for every token.) Any response other than "invalid token"
+    // (RESPONSE_CODE 2 / HTTP 401) means the token authenticated — a tier-based
+    // 403 on the test station still proves the token itself is good.
+    const url = 'https://api.synopticdata.com/v2/stations/latest?token=' + encodeURIComponent(token)
+      + '&stid=KGRR&within=1440';
     const resp = await fetch(url);
-    if(!resp.ok){
-      let detail = 'HTTP ' + resp.status;
-      try{ const errData=await resp.json(); if(errData?.SUMMARY?.RESPONSE_MESSAGE) detail+=' — '+errData.SUMMARY.RESPONSE_MESSAGE; }catch(_){}
-      throw new Error(detail);
-    }
-    const data = await resp.json();
-    // RESPONSE_CODE 1 = auth success, 2 = invalid token
+    let data = null;
+    try{ data = await resp.json(); }catch(_){}
     const code = data?.SUMMARY?.RESPONSE_CODE;
-    if(code === 2){
-      throw new Error(data.SUMMARY?.RESPONSE_MESSAGE || 'Invalid token');
+    const msg  = data?.SUMMARY?.RESPONSE_MESSAGE;
+    if(code === 2 || resp.status === 401){
+      throw new Error(msg || ('HTTP ' + resp.status + ' — invalid token'));
     }
     if(code === 1){
       setTokenStatus('✓ Token valid (Synoptic API)', 'ok');
+    } else if(resp.status === 403){
+      setTokenStatus('✓ Token valid — test station restricted on your plan', 'ok');
+    } else if(!resp.ok){
+      throw new Error('HTTP ' + resp.status + (msg ? ' — ' + msg : ''));
     } else {
       console.warn('[BurnWindow token test] unexpected response:', JSON.stringify(data).slice(0,200));
       setTokenStatus('✓ Token accepted — unexpected response structure', 'ok');
@@ -3506,12 +3510,18 @@ function toggleMap(){
 
 function initMap(){
   if(map) return;
-  // Dark tile layer (CartoDB Dark Matter — free, no key)
-  // Note: omit {r} retina suffix — causes tile failures on some iOS browsers
+  // Dark tile layer (Esri World Dark Gray — free, no key) + label overlay.
+  // CARTO Dark Matter was dropped Sep 2026: it now requires an API key and
+  // serves "API KEY REQUIRED" watermark tiles without one.
+  // Note: Esri tile URLs are {z}/{y}/{x} (row before column).
   map=L.map('bwMap',{zoomControl:true});
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',{
-    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
-    maxZoom:19, subdomains:'abcd'
+  const ESRI_CANVAS='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
+  L.tileLayer(ESRI_CANVAS+'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{
+    attribution:'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> contributors',
+    maxZoom:19, maxNativeZoom:16
+  }).addTo(map);
+  L.tileLayer(ESRI_CANVAS+'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',{
+    maxZoom:19, maxNativeZoom:16
   }).addTo(map);
   // invalidateSize after tiles have had a moment to load — critical on iOS
   setTimeout(function(){ map.invalidateSize(); }, 200);
@@ -3977,6 +3987,17 @@ function renderSummary(summaries){
 
 function getAirnowToken(){ return localStorage.getItem('bw_airnow_token') || ''; }
 
+// airnowHttpError — builds an Error that includes AirNow's own message
+// (e.g. {"WebServiceError":[{"Message":"Invalid API key"}]}) instead of a bare status.
+async function airnowHttpError(resp, prefix){
+  let msg = '';
+  try{
+    const body = await resp.text();
+    try{ msg = JSON.parse(body)?.WebServiceError?.[0]?.Message || ''; }catch(_){ msg = body.replace(/<[^>]*>/g,' ').trim().slice(0,120); }
+  }catch(_){}
+  return new Error((prefix || 'HTTP ') + resp.status + (msg ? ' — ' + msg : ''));
+}
+
 function saveAirnowToken(){
   const val = document.getElementById('airnowTokenInput')?.value?.trim();
   if(!val){ alert('Enter an AirNow API key first.'); return; }
@@ -4005,7 +4026,7 @@ async function testAirnowToken(){
     const url = `https://www.airnowapi.org/aq/observation/zipCode/current/?format=application/json`
       + `&zipCode=49337&distance=50&API_KEY=${encodeURIComponent(testKey)}`;
     const resp = await fetch(url);
-    if(!resp.ok) throw new Error('HTTP ' + resp.status);
+    if(!resp.ok) throw await airnowHttpError(resp);
     const data = await resp.json();
     if(Array.isArray(data) && data.length > 0){
       const pm = data.find(d => d.ParameterName === 'PM2.5') || data[0];
@@ -4112,7 +4133,7 @@ async function fetchUnitAQI(unitIdx, lat, lon){
       + `&API_KEY=${encodeURIComponent(key)}`;
 
     const obsResp = await fetch(obsUrl, { signal: (function(){ var c=new AbortController(); setTimeout(function(){ c.abort(); },10000); return c.signal; }()) });
-    if(!obsResp.ok) throw new Error('AirNow HTTP ' + obsResp.status);
+    if(!obsResp.ok) throw await airnowHttpError(obsResp, 'AirNow HTTP ');
     const obsData = await obsResp.json();
 
     if(Array.isArray(obsData) && obsData.length > 0){
@@ -4137,7 +4158,7 @@ async function fetchUnitAQI(unitIdx, lat, lon){
       + `&API_KEY=${encodeURIComponent(key)}`;
 
     const fcResp = await fetch(fcUrl, { signal: (function(){ var c=new AbortController(); setTimeout(function(){ c.abort(); },10000); return c.signal; }()) });
-    if(!fcResp.ok) throw new Error('AirNow forecast HTTP ' + fcResp.status);
+    if(!fcResp.ok) throw await airnowHttpError(fcResp, 'AirNow forecast HTTP ');
     const fcData = await fcResp.json();
 
     if(Array.isArray(fcData) && fcData.length > 0){
@@ -9484,7 +9505,12 @@ async function fetchSynopticStid(token, stids){
   for(const base of ENDPOINTS){
     try{
       const resp = await fetch(base + params);
-      if(!resp.ok) throw new Error('HTTP ' + resp.status);
+      if(!resp.ok){
+        // Surface Synoptic's message (e.g. "Invalid token… not the key itself")
+        let msg = '';
+        try{ msg = (await resp.json())?.SUMMARY?.RESPONSE_MESSAGE || ''; }catch(_){}
+        throw new Error('HTTP ' + resp.status + (msg ? ' — ' + msg : ''));
+      }
       const data = await resp.json();
       if(data.status === 403 || data.SUMMARY?.RESPONSE_CODE === 2){
         throw new Error('auth: ' + (data.SUMMARY?.RESPONSE_MESSAGE || data.message || 'unauthorized'));
