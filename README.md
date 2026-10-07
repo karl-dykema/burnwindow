@@ -18,7 +18,7 @@ BurnWindow is an open-source, browser-based go/no-go decision support tool for p
 - **Dead fuel moisture (NFDRS)** — 1-hr, 10-hr, 100-hr equilibrium moisture content
 - **Ventilation Index** — boundary layer height × transport wind
 - **AQI** — Air quality via AirNow API (requires free key)
-- **Nearby active fires** — NIFC incident detection with distance and acreage; wildfires and nearby prescribed burns (RX) shown separately; each incident links directly to its location in [Watch Duty](https://app.watchduty.org)
+- **Nearby active fires** — NIFC incident detection, supplemented by local dispatch-center logs from [WildWeb](https://www.wildwebe.net) (small fires and recent RX burns NIFC omits), with distance and acreage; wildfires and nearby prescribed burns (RX) shown separately; each incident links directly to its location in [Watch Duty](https://app.watchduty.org)
 - **Station observations** — current weather from the nearest station, fetched in priority order: (1) Synoptic Data RAWS (free token optional — provides actual fire-weather stations); (2) NWS weather.gov ASOS airport observations (no key required, automatic fallback); (3) Open-Meteo forecast model as last resort. Observations outside the 10 AM–4 PM window revert to model values to maintain FWI accuracy.
 - **5-day forecast** — clickable forecast strip updates all FWI and FBP outputs for each forecast day
 - **5-day all-units window** — collapsible panel showing simultaneous prescription windows across all units for the full week; day-selector strip with colored status dots and hour counts; click any day to view hourly stacked bars and the intersection row
@@ -96,6 +96,7 @@ Set the fuel type per unit in the unit editor. Optionally add slope (%) and gras
 | Station obs (fire-weather RAWS) | [Synoptic Data](https://synopticdata.com) | Free tier / paid commercial |
 | Air quality (AQI) | [AirNow / EPA](https://www.airnow.gov) | Public (non-commercial) |
 | Active fire incidents | [NIFC](https://www.nifc.gov) | Public domain |
+| Dispatch-center incident logs | [WildWeb](https://www.wildwebe.net) (WildCAD) — unofficial JSON feed | Public |
 | Weather alerts | [NWS / weather.gov](https://www.weather.gov) | Public domain |
 | Maps | [Leaflet](https://leafletjs.com) + OpenStreetMap | BSD / ODbL |
 

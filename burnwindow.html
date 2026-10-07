@@ -879,6 +879,7 @@ body::before {
 .fire-incident-name a { color:inherit; text-decoration:none; }
 .fire-incident-name a:hover { text-decoration:underline; }
 .fire-incident-acres { color:var(--muted); margin-left:auto; }
+.fire-incident-src { color:var(--muted2); font-size:10px; white-space:nowrap; }
 
 /* ═══ RESOURCES SECTION ══════════════════════════════════════════════════ */
 .res-grid {
@@ -1113,7 +1114,7 @@ body::before {
 
   /* ── Print footer watermark ── */
   .app::after {
-    content: 'BurnWindow — Prescribed Fire Dashboard · Printed ' attr(data-printdate) ' · Data: Open-Meteo / NIFC / NWS';
+    content: 'BurnWindow — Prescribed Fire Dashboard · Printed ' attr(data-printdate) ' · Data: Open-Meteo / NIFC / WildWeb / NWS';
     display: block;
     margin-top: 20px;
     padding-top: 8px;
@@ -1333,7 +1334,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
       <strong>Weather &amp; Forecast</strong> — <a href="https://open-meteo.com" target="_blank">Open-Meteo</a> (7-day forecast + 60-day archive for FWI chain; free, no key required)<br>
       <strong>RAWS / Station Obs</strong> — nearest stations selected from an embedded database of ~5,000 RAWS and ASOS locations. Observations fetched in priority order: (1) <a href="https://synopticdata.com" target="_blank">Synoptic Data</a> / MesoWest API (free token optional — required for real RAWS); (2) <a href="https://www.weather.gov" target="_blank">NWS weather.gov</a> ASOS observations (no key, automatic fallback); (3) stale cached obs if recent fetch failed; (4) Open-Meteo model estimate as last resort. Non-noon observations (outside 10 am–4 pm local) always revert to the model for FWI calculation.<br>
       <strong>Air Quality (AQI)</strong> — <a href="https://www.airnow.gov" target="_blank">AirNow</a> / EPA (requires free API key)<br>
-      <strong>Active Fire Detection</strong> — <a href="https://www.nifc.gov" target="_blank">NIFC</a> (public, no key required)<br>
+      <strong>Active Fire Detection</strong> — <a href="https://www.nifc.gov" target="_blank">NIFC</a> (public, no key required), plus local dispatch-center logs from <a href="https://www.wildwebe.net" target="_blank">WildWeb</a> (WildCAD; adds small fires and recent RX burns NIFC omits — unofficial feed, used best-effort)<br>
       <strong>Weather Alerts</strong> — <a href="https://www.weather.gov" target="_blank">NWS / weather.gov</a> (public, no key required)<br>
       <strong>Maps</strong> — <a href="https://leafletjs.com" target="_blank">Leaflet</a> with Esri World Dark Gray tiles (free, no key required)
     </div>
@@ -1429,6 +1430,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
   <!-- NIFC debug status — shows count and age of loaded incident data -->
   <div style="margin-top:6px;font-family:var(--mono);font-size:10px;color:var(--muted2)">
     🛰 NIFC IRWIN: <span id="nifcStatus">loading…</span>
+    · 📻 <a href="https://www.wildwebe.net/" target="_blank" style="color:var(--muted)">WildWeb</a> dispatch: <span id="wildwebStatus">loading…</span>
     <span style="color:var(--muted2);margin-left:8px">· Small/state fires may not appear — check <a href="https://firms.modaps.eosdis.nasa.gov/map/" target="_blank" style="color:var(--muted)">NASA FIRMS</a> for satellite detections</span>
   </div>
   <div id="fireProximityBanner" style="display:none;margin-top:8px;padding:10px 14px;background:rgba(201,64,48,.1);border:1px solid rgba(201,64,48,.35);border-radius:3px;font-family:var(--mono);font-size:12px;color:var(--out)">
@@ -1665,7 +1667,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
   &nbsp;💡 <strong>LOCAL USE:</strong> Download and open in Chrome/Firefox/Safari — weather API calls require a local file context.
   &nbsp;|&nbsp; <strong>Data storage:</strong> Burn units, prescriptions, logs, and Go/No-Go history are saved in your browser's <em>localStorage</em> — local to this device, never uploaded. Clearing browser data will erase them. Back up by saving a copy of this HTML file.
   &nbsp;|&nbsp; <strong>⚠ Disclaimer:</strong> BurnWindow is an experimental decision-support tool. It does <strong>not</strong> replace a certified burn plan, spot weather forecast, trained burn boss judgment, or compliance with applicable laws. Always follow your written burn plan and maintain adequate holding resources.
-  &nbsp;|&nbsp; Weather: Open-Meteo · Fire incidents: NIFC IRWIN · NWS alerts · Station obs: NWS weather.gov (no key) or Synoptic RAWS (optional free token) · Caches 30 min–2 hrs.
+  &nbsp;|&nbsp; Weather: Open-Meteo · Fire incidents: NIFC IRWIN + WildWeb dispatch logs · NWS alerts · Station obs: NWS weather.gov (no key) or Synoptic RAWS (optional free token) · Caches 30 min–2 hrs.
 </div>
 
 <!-- FIRE RESOURCES SECTION -->
@@ -3383,6 +3385,250 @@ async function fetchNIFCFires(){
   return [];
 }
 
+// ═══ WILDWEB DISPATCH LOGS (WildCAD) ═════════════════════════════════════
+//
+// Complements NIFC. WFIGS "Current" drops small and already-out fires and
+// keeps no RX history; WildWeb is each dispatch center's public WildCAD log,
+// so it carries 0.1-ac wildfires plus RX ignition/out dates. NIFC still has
+// incidents WildWeb lacks (state-agency burns, the newest fires), so the two
+// are merged, NIFC first, duplicates dropped.
+//
+// UNOFFICIAL API — this is the JSON backend of www.wildwebe.net, found in the
+// site's JS bundle. No docs, no key, CORS open. Any failure must stay silent.
+//
+// Dispatch center lookup: NIFC's national dispatch-boundary polygons, queried
+// with each unit's NIFC_RADIUS_KM box so neighboring centers are included
+// (e.g. a UP unit near the WI line gets MIMIDC + WIWIC). Boundary DispUnitID
+// is "USMIMIDC"; WildWeb uses "MIMIDC".
+//
+// DATA QUIRKS handled in parseWildWebRow (found sampling 10 centers, Oct 2026):
+//   - longitudes are stored without the minus sign (88.7 = -88.7), incl. Alaska
+//   - many records have null coordinates
+//   - most rows aren't fires: Law Enforcement, Resource Order, Aircraft,
+//     False Alarm, Smoke Check, Classroom Training, Flooding …
+//   - fires are often never closed, so open records can be months old
+//   - fire_status is a JSON string; acres is a string or null
+//   - names are free text typed by dispatchers (HTML-escape before display)
+//   - the API returns {"message":"Service Unavailable"} under rapid requests;
+//     data is null (not []) when a center has no incidents
+const WILDWEB_API = 'https://snknmqmon6.execute-api.us-west-2.amazonaws.com';
+const DISPATCH_BOUNDS_URL =
+  'https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/' +
+  'DMP_National_Dispatch_Boundaries_Public/FeatureServer/0/query';
+const WILDWEB_TTL = 30 * 60 * 1000;          // same cadence as NIFC
+const WILDWEB_LOOKBACK_DAYS = 14;            // query window
+const WILDWEB_WF_MAX_AGE_DAYS = 7;           // unclosed WF older than this = never closed out, drop
+const WILDWEB_RX_MAX_AGE_DAYS = 7;           // RX ignited within this window
+const WILDWEB_RX_OUT_GRACE_H = 48;           // keep RX for 48h after it's declared out
+const DISPATCH_LOOKUP_TTL = 30 * 24 * 3600 * 1000; // boundaries rarely change
+
+let wildweb_centers = {};      // code → { ts, promise } (in-flight + cached per center)
+let wildweb_ts = 0;            // last successful center fetch
+let wildweb_fetchError = null;
+let wildweb_loadedCenters = new Set();
+let wildweb_mapFires = {};     // uuid → fire, for map markers
+
+function wwEsc(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function wwShortDate(d){ return (d.getMonth()+1) + '/' + d.getDate(); }
+
+// wwTag — small "WW 10/06 · out" badge on incident rows from WildWeb
+function wwTag(f){
+  if(f.source !== 'wildweb') return '';
+  return '<span class="fire-incident-src" title="WildWeb dispatch log (' + wwEsc(f.center) + ')'
+    + (f.out ? ', declared out ' + f.out.toLocaleString() : '') + '">WW '
+    + (f.type === 'RX' ? 'ign ' : '') + wwShortDate(f.start)
+    + (f.out ? ' · out' : '') + '</span>';
+}
+
+function wwFetchJson(url, timeoutMs){
+  const c = new AbortController();
+  setTimeout(function(){ c.abort(); }, timeoutMs || 10000);
+  return fetch(url, { signal: c.signal }).then(r => {
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  });
+}
+
+// dispatchCentersNear — WildWeb center codes whose dispatch area intersects the
+// unit's alert box. Cached in localStorage per ~1 km grid cell.
+async function dispatchCentersNear(lat, lon){
+  const key = 'bw_dispctr_' + lat.toFixed(2) + '_' + lon.toFixed(2);
+  try{
+    const c = JSON.parse(localStorage.getItem(key) || 'null');
+    if(c && Date.now() - c.ts < DISPATCH_LOOKUP_TTL) return c.codes;
+  }catch(e){}
+  const dLat = NIFC_RADIUS_KM / 111;
+  const dLon = NIFC_RADIUS_KM / (111 * Math.max(0.2, Math.cos(lat * Math.PI / 180)));
+  const env = [lon - dLon, lat - dLat, lon + dLon, lat + dLat].map(v => v.toFixed(4)).join(',');
+  const url = DISPATCH_BOUNDS_URL
+    + '?geometry=' + env + '&geometryType=esriGeometryEnvelope&inSR=4326'
+    + '&spatialRel=esriSpatialRelIntersects&outFields=DispUnitID&returnGeometry=false&f=json';
+  const d = await wwFetchJson(url);
+  if(d.error) throw new Error('boundary API: ' + (d.error.message || d.error));
+  const codes = [...new Set((d.features || [])
+    .map(f => String(f.attributes?.DispUnitID || '').replace(/^US/, ''))
+    .filter(Boolean))];
+  try{ localStorage.setItem(key, JSON.stringify({ ts: Date.now(), codes })); }catch(e){}
+  return codes;
+}
+
+function wwDateStr(d){
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+
+// parseWildWebRow — normalize one WildWeb record, or null to drop it.
+function parseWildWebRow(r, center, now){
+  const type = r.type === 'Wildfire' ? 'WF' : r.type === 'Prescribed Fire' ? 'RX' : null;
+  if(!type) return null;
+
+  let lat = parseFloat(r.latitude), lon = parseFloat(r.longitude);
+  if(!isFinite(lat) || !isFinite(lon) || lat === 0 || lon === 0) return null;
+  lon = -Math.abs(lon);                            // stored without the sign
+  if(lat < 17 || lat > 72 || lon < -180 || lon > -60) return null;   // outside US incl. AK/HI/PR
+
+  // "2026-10-06T14:23:18.089" — dispatch-local time, no zone. Day precision is all we need.
+  const start = new Date(r.date);
+  if(isNaN(start)) return null;
+  const ageDays = (now - start) / 86400000;
+  if(ageDays > WILDWEB_LOOKBACK_DAYS || ageDays < -1) return null;
+
+  let status = {};
+  try{ status = JSON.parse(r.fire_status || '{}') || {}; }catch(e){}
+  const out = status.out ? new Date(status.out) : null;
+  const isOut = !!(out && !isNaN(out) && out <= now);
+
+  if(type === 'WF'){
+    if(isOut) return null;                          // banner is for active fires only
+    if(ageDays > WILDWEB_WF_MAX_AGE_DAYS) return null;
+  } else {
+    if(ageDays > WILDWEB_RX_MAX_AGE_DAYS) return null;
+    if(isOut && (now - out) > WILDWEB_RX_OUT_GRACE_H * 3600000) return null;
+  }
+
+  let acres = parseFloat(r.acres);
+  if(!isFinite(acres) || acres < 0 || acres > 2e6) acres = 0;
+
+  const name = String(r.name || '').replace(/\s+/g, ' ').trim() || 'Unnamed fire';
+  return {
+    name, type, acres, lat, lon,
+    source: 'wildweb', center,
+    uuid: r.uuid || (center + ':' + r.inc_num + ':' + name),
+    start, out: isOut ? out : null,
+  };
+}
+
+// fetchWildWebCenter — filtered fires for one dispatch center. One in-flight
+// request per center even when several units share it; one retry on 503.
+function fetchWildWebCenter(code){
+  const hit = wildweb_centers[code];
+  if(hit && Date.now() - hit.ts < WILDWEB_TTL) return hit.promise;
+  const now = new Date();
+  const from = new Date(now.getTime() - WILDWEB_LOOKBACK_DAYS * 86400000);
+  const to = new Date(now.getTime() + 86400000);  // tomorrow — dispatch-local vs browser-local dates
+  const url = WILDWEB_API + '/centers/' + encodeURIComponent(code) + '/incidents'
+    + '?fromDate=' + wwDateStr(from) + '&toDate=' + wwDateStr(to);
+  const attempt = () => wwFetchJson(url).then(d => {
+    if(!Array.isArray(d)) throw new Error(d?.message || 'unexpected response');
+    return d[0]?.data || [];
+  });
+  const promise = attempt()
+    .catch(() => new Promise(res => setTimeout(res, 1500)).then(attempt))
+    .then(rows => {
+      const fires = rows.map(r => parseWildWebRow(r, code, now)).filter(Boolean);
+      wildweb_ts = Date.now();
+      wildweb_fetchError = null;
+      wildweb_loadedCenters.add(code);
+      fires.forEach(f => { wildweb_mapFires[f.uuid] = f; });
+      console.log('[BurnWindow] WildWeb', code + ':', rows.length, 'records,', fires.length, 'kept');
+      updateWildWebStatus();
+      return fires;
+    })
+    .catch(e => {
+      wildweb_fetchError = code + ': ' + e.message;
+      console.warn('[BurnWindow] WildWeb fetch error', code, e.message);
+      delete wildweb_centers[code];                 // allow retry on next unit / refresh
+      updateWildWebStatus();
+      return [];
+    });
+  wildweb_centers[code] = { ts: Date.now(), promise };
+  return promise;
+}
+
+// wildWebCenterList — Set of center codes WildWeb publishes (119 as of Oct 2026;
+// not every dispatch center uses WildCAD, e.g. AKYFDC 500s). null if unknown.
+let wildweb_centerListPromise = null;
+function wildWebCenterList(){
+  if(wildweb_centerListPromise) return wildweb_centerListPromise;
+  const key = 'bw_wildweb_centers';
+  try{
+    const c = JSON.parse(localStorage.getItem(key) || 'null');
+    if(c && Date.now() - c.ts < 7 * 24 * 3600 * 1000) return (wildweb_centerListPromise = Promise.resolve(new Set(c.codes)));
+  }catch(e){}
+  wildweb_centerListPromise = wwFetchJson(WILDWEB_API + '/centers').then(d => {
+    const codes = (Array.isArray(d) ? d : []).map(c => c.unit).filter(Boolean);
+    if(!codes.length) throw new Error('empty center list');
+    try{ localStorage.setItem(key, JSON.stringify({ ts: Date.now(), codes })); }catch(e){}
+    return new Set(codes);
+  }).catch(e => {
+    console.warn('[BurnWindow] WildWeb center list unavailable:', e.message);
+    wildweb_centerListPromise = null;              // retry next time; meanwhile try every code
+    return null;
+  });
+  return wildweb_centerListPromise;
+}
+
+// fetchWildWebNear — all WildWeb fires from dispatch centers around a point.
+async function fetchWildWebNear(lat, lon){
+  let codes;
+  try{
+    const [near, published] = await Promise.all([dispatchCentersNear(lat, lon), wildWebCenterList()]);
+    codes = published ? near.filter(c => published.has(c)) : near;
+  }
+  catch(e){
+    wildweb_fetchError = 'dispatch lookup: ' + e.message;
+    console.warn('[BurnWindow] Dispatch boundary lookup failed:', e.message);
+    updateWildWebStatus();
+    return [];
+  }
+  const lists = [];
+  for(const code of codes) lists.push(await fetchWildWebCenter(code));  // sequential — API 503s on bursts
+  return lists.flat();
+}
+
+function updateWildWebStatus(){
+  const el = document.getElementById('wildwebStatus');
+  if(!el) return;
+  const n = Object.keys(wildweb_mapFires).length;
+  el.textContent = wildweb_loadedCenters.size
+    ? n + ' fires from ' + [...wildweb_loadedCenters].join(', ')
+      + (wildweb_fetchError ? ' (some failed: ' + wildweb_fetchError + ')' : '')
+    : (wildweb_fetchError ? 'unavailable — ' + wildweb_fetchError : 'loading…');
+}
+
+// wwNormName — "Pinto RX" / "PINTO Rx" / "Pinto" all → "pinto" for de-duplication.
+function wwNormName(n){
+  return String(n).toLowerCase().replace(/\brx\b/g, '').replace(/[^a-z0-9]/g, '');
+}
+
+// mergeWildWeb — add WildWeb fires that NIFC doesn't already have. Same name
+// within 10 km, or any same-type incident within 0.5 km, counts as a duplicate.
+function mergeWildWeb(nifcFires, wwFires){
+  const merged = nifcFires.slice();
+  for(const w of wwFires){
+    const wn = wwNormName(w.name);
+    const dup = merged.some(f => {
+      const d = haversineKm(f.lat, f.lon, w.lat, w.lon);
+      return (wn && wwNormName(f.name) === wn && d < 10)
+          || ((f.type === 'RX') === (w.type === 'RX') && d < 0.5);
+    });
+    if(!dup) merged.push(w);
+  }
+  return merged;
+}
+
 // haversineKm — great-circle distance in km between two lat/lon points
 function haversineKm(lat1, lon1, lat2, lon2){
   const R = 6371;
@@ -3397,15 +3643,23 @@ function haversineKm(lat1, lon1, lat2, lon2){
 // Fetches the full national fire list, filters to within NIFC_RADIUS_KM,
 // and renders a banner on the unit card + the global map banner if any found.
 async function checkNearbyFires(unitIdx, lat, lon){
-  const fires = await fetchNIFCFires();
+  // WildWeb is capped at 15s so a slow dispatch API can't hold up the NIFC banner for long
+  const [fires, wwFires] = await Promise.all([
+    fetchNIFCFires(),
+    Promise.race([
+      fetchWildWebNear(lat, lon),
+      new Promise(res => setTimeout(() => res([]), 15000)),
+    ]).catch(() => []),
+  ]);
 
   // Always refresh map markers with the latest fire list
   updateMapFires(fires);
 
-  // Filter and sort by distance to this unit
-  const nearby = fires
+  // Filter and sort by distance to this unit; WildWeb fills in what NIFC lacks
+  const inRadius = list => list
     .map(f => ({ ...f, distKm: haversineKm(lat, lon, f.lat, f.lon) }))
-    .filter(f => f.distKm < NIFC_RADIUS_KM)
+    .filter(f => f.distKm < NIFC_RADIUS_KM);
+  const nearby = inRadius(mergeWildWeb(inRadius(fires), wwFires))
     .sort((a, b) => a.distKm - b.distKm);
 
   const wildfires = nearby.filter(f => f.type !== 'RX');
@@ -3422,11 +3676,13 @@ async function checkNearbyFires(unitIdx, lat, lon){
   function incidentRows(list, listId){
     return list.map(f => {
       const dist = Math.round(f.distKm);
-      const acresTxt = f.acres > 0 ? Math.round(f.acres).toLocaleString() + ' ac' : '';
+      const acresTxt = f.acres > 0
+        ? (f.acres < 1 ? f.acres : Math.round(f.acres).toLocaleString()) + ' ac' : '';
       const wdUrl = 'https://app.watchduty.org/@' + f.lat.toFixed(4) + ',' + f.lon.toFixed(4) + ',12z';
       return '<div class="fire-incident-row">'
         + '<span class="fire-incident-dist">~' + dist + ' km</span>'
-        + '<span class="fire-incident-name"><a href="' + wdUrl + '" target="_blank" rel="noopener">' + f.name + '</a></span>'
+        + '<span class="fire-incident-name"><a href="' + wdUrl + '" target="_blank" rel="noopener">' + wwEsc(f.name) + '</a></span>'
+        + wwTag(f)
         + (acresTxt ? '<span class="fire-incident-acres">' + acresTxt + '</span>' : '')
         + '</div>';
     }).join('');
@@ -3444,7 +3700,7 @@ async function checkNearbyFires(unitIdx, lat, lon){
       + 'if(l.style.display===\'none\'||!l.style.display){l.style.display=\'block\';if(t)t.textContent=\'▾ hide\'}'
       + 'else{l.style.display=\'none\';if(t)t.textContent=\'▸ show all\'}">'
       + '🔥 <strong>' + wildfires.length + ' active wildfire' + (wildfires.length > 1 ? 's' : '') + ' within 80km'
-      + '</strong> — nearest: <em>' + closest.name + '</em> (~' + dist + ' km)'
+      + '</strong> — nearest: <em>' + wwEsc(closest.name) + '</em> (~' + dist + ' km)'
       + toggleTxt
       + '<a href="https://app.watchduty.org/@' + closest.lat.toFixed(4) + ',' + closest.lon.toFixed(4) + ',10z" target="_blank" rel="noopener" onclick="event.stopPropagation()">📱 Watch Duty →</a></div>'
       + '<div class="fire-incident-list wf" id="' + listId + '">' + incidentRows(wildfires) + '</div>';
@@ -3460,7 +3716,7 @@ async function checkNearbyFires(unitIdx, lat, lon){
       + 'if(l.style.display===\'none\'||!l.style.display){l.style.display=\'block\';if(t)t.textContent=\'▾ hide\'}'
       + 'else{l.style.display=\'none\';if(t)t.textContent=\'▸ show all\'}">'
       + '🟢 <strong>' + rxBurns.length + ' nearby prescribed burn' + (rxBurns.length > 1 ? 's' : '') + ' within 80km'
-      + '</strong> — nearest: <em>' + closest.name + '</em> (~' + dist + ' km)'
+      + '</strong> — nearest: <em>' + wwEsc(closest.name) + '</em> (~' + dist + ' km)'
       + toggleTxt
       + '<a href="https://app.watchduty.org/@' + closest.lat.toFixed(4) + ',' + closest.lon.toFixed(4) + ',10z" target="_blank" rel="noopener" onclick="event.stopPropagation()">📱 Watch Duty →</a></div>'
       + '<div class="fire-incident-list rx" id="' + rxListId + '">' + incidentRows(rxBurns) + '</div>';
@@ -3580,7 +3836,7 @@ function updateMapBbox(){
 function updateMapFires(fires){
   if(!map) return;
   fireMarkers.forEach(m=>m.remove()); fireMarkers=[];
-  fires.forEach(f=>{
+  mergeWildWeb(fires, Object.values(wildweb_mapFires)).forEach(f=>{
     const icon=L.divIcon({
       className:'',
       html:`<div style="width:12px;height:12px;background:#c94030;border:2px solid rgba(255,100,50,.6);border-radius:50%;box-shadow:0 0 10px #c9403088"></div>`,
@@ -3588,7 +3844,7 @@ function updateMapFires(fires){
     });
     const m=L.marker([f.lat,f.lon],{icon})
       .addTo(map)
-      .bindPopup(`<div style="font-family:monospace;font-size:12px;color:#111"><strong>🔥 ${f.name}</strong><br>${f.type||'Wildfire'}<br>${f.acres>0?Math.round(f.acres).toLocaleString()+' acres':''}</div>`);
+      .bindPopup(`<div style="font-family:monospace;font-size:12px;color:#111"><strong>🔥 ${wwEsc(f.name)}</strong><br>${f.type||'Wildfire'}<br>${f.acres>0?(f.acres<1?f.acres:Math.round(f.acres).toLocaleString())+' acres':''}${f.source==='wildweb'?'<br>WildWeb '+wwEsc(f.center)+' · '+wwShortDate(f.start)+(f.out?' · out '+wwShortDate(f.out):''):''}</div>`);
     fireMarkers.push(m);
   });
 }
@@ -11006,6 +11262,7 @@ function burnAge(d){
 function refreshAll(){
   cclear();
   nifc_cache=null; nifc_ts=0; nifc_fetchError=null; // force fresh national query on next checkNearbyFires call
+  wildweb_centers={}; wildweb_mapFires={}; wildweb_loadedCenters=new Set(); wildweb_fetchError=null;
   const btn=document.getElementById('refreshBtn');
   btn.disabled=true;btn.textContent='↻ Loading…';
   renderUnits();
@@ -11371,7 +11628,7 @@ function refreshNetworkPanel(){
   const alertKb   = 1;
   const chainKb   = 0;  // bundled into wx fetch (past_days=60), no separate call
 
-  const coldLoad = n * (wxKb + rawsKb + aqiKb + alertKb + chainKb) + nifc_kb;
+  const coldLoad = n * (wxKb + rawsKb + aqiKb + alertKb + chainKb) + nifc_kb + 15; // +15 KB WildWeb
   const warmLoad = n * (wxKb + rawsKb + aqiKb); // cache hits for chain/alerts
 
   function cacheRow(label, age, ttlMin, kbEach, shared){
@@ -11426,6 +11683,7 @@ function refreshNetworkPanel(){
     + cacheRow('Synoptic RAWS',    rawsAge,   30,   rawsKb,  false)
     + cacheRow('AirNow AQI',       aqiAge,    30,   aqiKb,   false)
     + cacheRow('NIFC Fires (bbox)', nifc_ts || null, 30, nifc_kb, true)
+    + cacheRow('WildWeb Dispatch', wildweb_ts || null, 30, 15, true)
     // Totals
     + '<div style="display:flex;justify-content:space-between;padding:10px 0 2px;'
     + 'font-size:11px;color:var(--text);border-top:1px solid var(--border2);margin-top:4px;">'
