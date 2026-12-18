@@ -1272,9 +1272,9 @@ body.event-mode .rx-flow { display:block; }
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   padding: 7px 4px 5px; border: 1px solid; border-radius: 2px; gap: 2px; cursor: default;
 }
-.fuels-lbl { font-family: var(--mono); font-size: 9px; letter-spacing: 1px; text-transform: uppercase; opacity:.55; line-height:1; }
+.fuels-lbl { font-family: var(--mono); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; opacity:.55; line-height:1; }
 .fuels-val { font-family: var(--mono); font-size: 24px; font-weight: 700; line-height: 1.1; }
-.fuels-cls { font-family: var(--mono); font-size: 9px; letter-spacing:.5px; text-transform: uppercase; opacity:.7; line-height:1; }
+.fuels-cls { font-family: var(--mono); font-size: 12px; letter-spacing:.5px; text-transform: uppercase; opacity:.9; line-height:1; }
 
 /* ═══ SPOT WEATHER PANEL ════════════════════════════════════════════════ */
 .spot-wx-panel {
@@ -2751,12 +2751,12 @@ function computeFuelMoisture(tF, rh){
 // fmClass — danger class for a fuel moisture value by timelag category
 function fmClass(fm, type){
   const tbl = {
-    fm1:  [{max:6,cls:'fwi-extreme',lbl:'Critical'},{max:10,cls:'fwi-high',lbl:'Very Low'},{max:16,cls:'fwi-moderate',lbl:'Low'},{max:25,cls:'fm-damp',lbl:'Moderate'}],
-    fm10: [{max:8,cls:'fwi-extreme',lbl:'Critical'},{max:13,cls:'fwi-high',lbl:'Very Low'},{max:18,cls:'fwi-moderate',lbl:'Low'},{max:28,cls:'fm-damp',lbl:'Moderate'}],
-    fm100:[{max:10,cls:'fwi-extreme',lbl:'Critical'},{max:16,cls:'fwi-high',lbl:'Very Low'},{max:22,cls:'fwi-moderate',lbl:'Low'},{max:30,cls:'fm-damp',lbl:'Moderate'}],
+    fm1:  [{max:6,cls:'fwi-extreme',lbl:'Critical'},{max:10,cls:'fwi-high',lbl:'Very dry'},{max:16,cls:'fwi-moderate',lbl:'Dry'},{max:25,cls:'fm-damp',lbl:'Damp'}],
+    fm10: [{max:8,cls:'fwi-extreme',lbl:'Critical'},{max:13,cls:'fwi-high',lbl:'Very dry'},{max:18,cls:'fwi-moderate',lbl:'Dry'},{max:28,cls:'fm-damp',lbl:'Damp'}],
+    fm100:[{max:10,cls:'fwi-extreme',lbl:'Critical'},{max:16,cls:'fwi-high',lbl:'Very dry'},{max:22,cls:'fwi-moderate',lbl:'Dry'},{max:30,cls:'fm-damp',lbl:'Damp'}],
   };
   for(const t of (tbl[type]||tbl.fm1)){ if(fm<=t.max) return {cls:t.cls,lbl:t.lbl}; }
-  return {cls:'fm-wet',lbl:'Moist'};
+  return {cls:'fm-wet',lbl:'Wet'};
 }
 
 // ── KBDI ─────────────────────────────────────────────────────────────────────
