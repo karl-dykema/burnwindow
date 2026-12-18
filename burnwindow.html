@@ -836,6 +836,11 @@ body::before {
 .eb-title { font-family:'Oswald',var(--mono),sans-serif; font-size:22px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:var(--amber2); line-height:1.15; }
 .eb-meta { font-family:var(--mono); font-size:12px; color:var(--muted); margin-top:3px; display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; }
 .eb-orgs { display:inline-flex; gap:10px; }
+.uc-tag.wx-age { cursor:pointer; }
+.uc-tag.wx-age.fresh { color:var(--in); border-color:rgba(94,184,94,.4); }
+.uc-tag.wx-age.aging { color:var(--marginal); border-color:rgba(200,148,32,.5); }
+.uc-tag.wx-age.old   { color:var(--out); border-color:rgba(201,64,48,.5); }
+.uc-tag.burnday-tag  { color:var(--amber2); border-color:var(--amber); font-weight:600; }
 .eb-sync { display:block; font-size:11px; color:var(--muted2); }
 .eb-sync a { color:var(--amber2); }
 /* Event units come from the planning sheet: no adding/removing on a device */
@@ -1318,7 +1323,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
       <div class="bw-wordmark"><span class="bw-burn">Burn</span><span class="bw-window">Window</span></div>
       <div class="bw-sub">Fire Prescription Dashboard</div>
     </div>
-    <span class="bw-version">v1.0.12</span>
+    <span class="bw-version">v1.0.13</span>
   </div>
   <div class="topbar-right">
     <span class="tbar-time" id="clockEl">—</span>
@@ -1335,7 +1340,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
 <div class="about-overlay" id="aboutOverlay" onclick="if(event.target===this)closeAbout()">
   <div class="about-box">
     <div class="about-title">🔥 BurnWindow</div>
-    <div class="about-sub">v1.0.12 · Prescribed Fire Decision Dashboard · Open Source (GPL v3)</div>
+    <div class="about-sub">v1.0.13 · Prescribed Fire Decision Dashboard · Open Source (GPL v3)</div>
 
     <div class="about-section">
       BurnWindow is an open-source, browser-based go/no-go decision support tool for prescribed fire managers.
@@ -1913,7 +1918,7 @@ const EVENT_SHEET_KEY=EVENT?('bw_sheet_'+EVENT_ID):null;   // last synced sheet 
 const EVENT_SYNC_MS=5*60*1000;                             // app re-checks every 5 min
 
 // Merge the sheet's units with this device's extras (matched by name)
-const LOCAL_UNIT_FIELDS=['lastBurn','fuelType','slope','curing','burnOkWithSnow'];
+const LOCAL_UNIT_FIELDS=['lastBurn','fuelType','slope','curing','burnOkWithSnow','burnDay'];
 function mergeSheetUnits(sheetUnits, localUnits){
   const byName={}; (localUnits||[]).forEach(u=>{ byName[u.name.trim().toLowerCase()]=u; });
   return (sheetUnits||[]).map(su=>{
@@ -1950,6 +1955,39 @@ async function syncEventUnits(){
     const c=eventSheet(); if(c) c.error=e.message, localStorage.setItem(EVENT_SHEET_KEY, JSON.stringify(c));
   }finally{ _eventSyncBusy=false; updateEventStatus(); }
 }
+// Freshness badge: green within the unit's refresh interval, amber up to
+// twice it, red beyond (or when only an offline copy was available)
+function updateWxAge(i){
+  const el=document.getElementById('wxage'+i), u=units[i], wx=wxStore[i]?.wx;
+  if(!el||!u) return;
+  if(!wx){ el.textContent='wx …'; return; }
+  const t=wx._fetchedAt||(Date.now()-wxCacheAge(u.lat,u.lon)), age=Date.now()-t, max=unitWxMaxAge(u);
+  const m=Math.round(age/60000);
+  el.textContent='wx '+(m<1?'now':m<60?m+'m':Math.round(m/6)/10+'h')+(wx._src==='shared'?' · shared':'')+(wx._stale?' · offline':'');
+  el.className='uc-tag wx-age '+(wx._stale||age>2*max?'old':age>max?'aging':'fresh');
+}
+function refreshUnitWx(i){
+  const u=units[i]; if(!u) return;
+  _forceLive.add(u.lat+'_'+u.lon);
+  const el=document.getElementById('wxage'+i); if(el) el.textContent='wx ⟳';
+  const y=window.scrollY; renderUnits(); requestAnimationFrame(()=>window.scrollTo(0,y));
+}
+function toggleBurnDay(i){
+  const u=units[i]; if(!u) return;
+  u.burnDay=isBurnDay(u)?null:browserLocalDate();
+  localStorage.setItem(UNITS_KEY, JSON.stringify(units));
+  const y=window.scrollY; renderUnits(); requestAnimationFrame(()=>window.scrollTo(0,y));
+}
+// Every 5 min (± up to 1 min, so phones on one wifi don't all fire together):
+// re-render if any unit's forecast is older than its refresh interval.
+function _wxRefreshTick(){
+  if(!document.hidden && units.some(u=>wxCacheAge(u.lat,u.lon)>unitWxMaxAge(u))){
+    const y=window.scrollY; renderUnits(); requestAnimationFrame(()=>window.scrollTo(0,y));
+  }
+  units.forEach((_,i)=>updateWxAge(i));
+  setTimeout(_wxRefreshTick, 5*60*1000 + (Math.random()*120000-60000));
+}
+
 function agoText(t){ if(!t) return '—'; const m=Math.round((Date.now()-t)/60000); return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'; }
 function updateEventStatus(){
   const el=document.getElementById('ebSync'); if(!el||!EVENT) return;
@@ -2168,18 +2206,69 @@ function normalizeWxUnits(d){
   return d;
 }
 
-async function fetchWeather(lat,lon){
-  // wx9: units normalised by normalizeWxUnits before caching; adds hourly
-  // precipitation and 92 past days for the FWI/KBDI chains.
-  const k=`wx9_${lat}_${lon}`;
-  const c=cget(k);if(c)return c;
-  const url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`+
+// wxUrl — the Open-Meteo request every unit uses. The Burn Week pre-cache job
+// (scripts/burnweek/precache.js) loads this same function, so the shared copy
+// is byte-for-byte the request a phone would make.
+function wxUrl(lat,lon){
+  return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`+
     `&current=temperature_2m,wind_speed_10m,wind_direction_10m,relative_humidity_2m,precipitation_probability`+
     `&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,precipitation_probability,precipitation,`+
     `boundary_layer_height,wind_speed_80m,snow_depth`+ // heights/snow depth normalised to metres by normalizeWxUnits
     `&daily=temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_direction_10m_dominant,precipitation_sum,`+
     `precipitation_probability_max,relative_humidity_2m_mean,relative_humidity_2m_min,weather_code,snowfall_sum`+
     `&wind_speed_unit=mph&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=auto&forecast_days=7&past_days=92`;
+}
+
+// ═══ SMART CACHING ═══════════════════════════════════════════════════════
+// How old a unit's forecast may get before it is fetched again:
+//   • "Burning today" (one tap on the card, clears itself at midnight): 15 min
+//   • every other unit: 2 h (forecasts for later days barely move hour to hour)
+// In event mode a shared copy, refreshed every ~30 min on GitHub's servers
+// (burnweek-sync.yml → wxcache branch), is tried first, so 20 phones on one
+// wifi make 1 request each instead of 16. Only units too fresh-hungry for
+// the shared copy go to Open-Meteo directly.
+const WX_TTL_BURNDAY = 15*60*1000;
+const WX_TTL_NORMAL  = CACHE_TTL;
+function isBurnDay(unit){ return !!unit && unit.burnDay === browserLocalDate(); }
+function unitWxMaxAge(unit){ return isBurnDay(unit) ? WX_TTL_BURNDAY : WX_TTL_NORMAL; }
+const PRECACHE_BASE = 'https://raw.githubusercontent.com/karl-dykema/burnwindow/wxcache/';
+const _precache = {};
+// fetchPrecache('wx/43.1_-85.2.json') → parsed JSON or null; one request per
+// file per 2 min shared by all units on this device
+function fetchPrecache(path){
+  if(!EVENT) return Promise.resolve(null);
+  const e=_precache[path];
+  if(e && Date.now()-e.t < 120000) return e.p;
+  const p=(async()=>{
+    try{
+      const r=await fetch(PRECACHE_BASE+EVENT_ID+'/'+path+'?m='+Math.floor(Date.now()/60000),{cache:'no-store'});
+      return r.ok ? await r.json() : null;
+    }catch(_){ return null; }
+  })();
+  _precache[path]={t:Date.now(),p};
+  return p;
+}
+const _forceLive = new Set();   // "lat_lon" keys the user asked to refresh live
+function wxCacheAge(lat,lon){
+  try{ const i=JSON.parse(localStorage.getItem('bwc2_wx9_'+lat+'_'+lon)||'null'); return i?Date.now()-i.ts:Infinity; }catch(e){ return Infinity; }
+}
+
+async function fetchWeather(lat,lon,maxAgeMs){
+  // wx9: units normalised by normalizeWxUnits before caching; adds hourly
+  // precipitation and 92 past days for the FWI/KBDI chains.
+  const k=`wx9_${lat}_${lon}`, maxAge=maxAgeMs??CACHE_TTL, ll=lat+'_'+lon;
+  const force=_forceLive.delete(ll);
+  if(!force){
+    try{ const i=JSON.parse(localStorage.getItem('bwc2_'+k)||'null'); if(i&&Date.now()-i.ts<maxAge) return i.d; }catch(e){}
+    const p=await fetchPrecache('wx/'+ll+'.json');
+    const pt=p?Date.parse(p.fetchedAt):0;
+    if(p?.d && Date.now()-pt<maxAge){
+      const d=normalizeWxUnits(p.d); d._fetchedAt=pt; d._src='shared';
+      try{ localStorage.setItem('bwc2_'+k, JSON.stringify({ts:pt,d})); }catch(e){}
+      return d;
+    }
+  }
+  const url=wxUrl(lat,lon);
   async function _doFetch(attempt){
     const ctrl=new AbortController(); const _t=setTimeout(()=>ctrl.abort(),30000);
     let r; try{ r=await fetch(url,{signal:ctrl.signal}); }finally{ clearTimeout(_t); }
@@ -2188,7 +2277,7 @@ async function fetchWeather(lat,lon){
       return _doFetch(attempt+1);
     }
     if(!r.ok)throw new Error(`Weather fetch failed (HTTP ${r.status})`);
-    const d=normalizeWxUnits(await r.json());cset(k,d);return d;
+    const d=normalizeWxUnits(await r.json()); d._fetchedAt=Date.now(); d._src='live'; cset(k,d); return d;
   }
   try{ return await _doFetch(1); }catch(e){
     const stale=cget_stale(k);
@@ -2598,7 +2687,7 @@ function condStatusFor(v, lo, hi){
 // normalizeWxUnits) for mixing height and the 80 m wind for transport wind.
 // True transport wind (mean through the mixed layer) is usually stronger, so
 // this tends to read low. The NWS planning forecast is the authority.
-// (Before v1.0.12 this used m²/s with unsourced 50,000/100,000 cut-offs,
+// (Before v1.0.13 this used m²/s with unsourced 50,000/100,000 cut-offs,
 // which put nearly every day in "Poor".)
 function computeVI(blhM, windMph){
   const vi = Math.max(0, Math.round((blhM || 0) * 3.28084 * (windMph || 0) / 100));
@@ -4058,6 +4147,41 @@ function initMap(){
   fetchNIFCFires().then(function(fires){ updateMapFires(fires); }).catch(function(){});
 }
 
+// Map popup: everything the planning sheet says about the unit, plus its
+// current verdict. Tapping a marker opens this; it no longer scrolls the page.
+// "Go to card ↓" does that on request.
+function unitPopupHtml(unit, i, status){
+  const inf = unit.info || {};
+  const org = inf.partner ? (orgList().find(o=>o.id===inf.partner)?.name || inf.partner) : '';
+  const vText = {in:'IN RX', marginal:'MARGINAL', out:'OUT OF RX', loading:'loading…'}[status] || '';
+  const vCol  = {in:'#2e7d32', marginal:'#a06c00', out:'#b3261e'}[status] || '#666';
+  const row = (k,v) => v ? `<tr><td style="color:#666;padding:1px 8px 1px 0;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:1px 0">${escHtml(String(v))}</td></tr>` : '';
+  const rx = getRxForUnit(unit);
+  const wind = (rx.dirs||[]).length ? windDirThresh(rx) : '';
+  return `<div style="font-family:monospace;font-size:12px;color:#111;line-height:1.35">`
+    + `<div style="font-weight:bold;font-size:13px">${escHtml(unit.name)}</div>`
+    + (org ? `<div style="color:#444">${escHtml(org)}</div>` : '')
+    + (vText ? `<div style="margin:3px 0;font-weight:bold;color:${vCol}">● ${vText}</div>` : '')
+    + `<table style="border-collapse:collapse;margin-top:3px">`
+    + row('Acres', unit.acres)
+    + row('Complexity', inf.complexity)
+    + row('Crew', inf.crew)
+    + row('Equipment', inf.equipment)
+    + row('Fuels', unit.habitat)
+    + row('Terrain', inf.terrain)
+    + row('Breaks', inf.breaks)
+    + row('Wind', wind)
+    + row('Burn plan', inf.planSubmitted ? (/^y/i.test(inf.planSubmitted) ? 'submitted' : 'not yet submitted') : '')
+    + row('Address', inf.address)
+    + row('County', [inf.county && inf.county.trim(), inf.township && inf.township.trim()+' Twp'].filter(Boolean).join(', '))
+    + `</table>`
+    + (inf.locSource ? `<div style="color:#8a5a00;margin-top:3px;font-size:11px">⚠ Location approximate — ${escHtml(inf.locSource)}</div>` : '')
+    + `<div style="margin-top:5px;display:flex;gap:10px;flex-wrap:wrap">`
+    + `<a href="#" onclick="document.getElementById('card${i}')?.scrollIntoView({behavior:'smooth',block:'start'});return false">Go to card ↓</a>`
+    + `<a href="https://www.google.com/maps/dir/?api=1&destination=${unit.lat},${unit.lon}" target="_blank" rel="noopener">Directions ↗</a>`
+    + `</div></div>`;
+}
+
 function updateMapUnits(){
   if(!map) return;
   mapMarkers.forEach(m=>m.remove()); mapMarkers=[];
@@ -4078,11 +4202,9 @@ function updateMapUnits(){
       html:`<div style="width:14px;height:14px;background:${color};border:2px solid rgba(255,255,255,.5);border-radius:50%;box-shadow:0 0 8px ${color}88"></div>`,
       iconSize:[14,14], iconAnchor:[7,7]
     });
-    const org=unit.info?.partner?(orgList().find(o=>o.id===unit.info.partner)?.name||unit.info.partner):'';
     const marker=L.marker([unit.lat,unit.lon],{icon})
       .addTo(map)
-      .bindPopup(`<div style="font-family:monospace;font-size:12px;color:#111"><strong>${escHtml(unit.name)}</strong>${org?'<br>'+escHtml(org):''}<br>${unit.acres||'?'} ac<br>${escHtml(unit.habitat||'')}${unit.info?.locSource?'<br><em>location approx. ('+escHtml(unit.info.locSource)+')</em>':''}</div>`)
-      .on('click',()=>document.getElementById('card'+i)?.scrollIntoView({behavior:'smooth',block:'center'}));
+      .bindPopup(()=>unitPopupHtml(unit,i,status),{maxWidth:300,autoPanPadding:[20,20]});
     mapMarkers.push(marker);
     bounds.push([unit.lat,unit.lon]);
   });
@@ -4643,7 +4765,7 @@ function aqiClass(aqi){
 async function fetchUnitAQI(unitIdx, lat, lon){
   const key = getAirnowToken();
   const el  = document.getElementById('aqi' + unitIdx);
-  if(!key || !el) return;
+  if((!key && !EVENT) || !el) return;
 
   el.style.display = '';
 
@@ -4689,6 +4811,18 @@ async function fetchUnitAQI(unitIdx, lat, lon){
   if(aqiCached && Date.now() - aqiCached.ts < AQI_TTL){
     renderAqiStrip(aqiCached.aqi, aqiCached.param, aqiCached.area, aqiCached.source, true);
     return;
+  }
+
+  // ── Burn Week shared copy (event's AirNow key used on GitHub's servers) ──
+  if(EVENT){
+    const pc = await fetchPrecache('aqi.json');
+    const a = pc?.units?.[lat+'_'+lon];
+    if(a && Date.now()-Date.parse(pc.fetchedAt) < 2*AQI_TTL){
+      el.style.display = '';
+      renderAqiStrip(a.aqi, a.param, a.area, a.source);
+      return;
+    }
+    if(!key){ el.style.display='none'; return; }
   }
 
   el.innerHTML = '<span style="color:var(--muted);font-size:10px;font-family:var(--mono)">💨 Loading AQI…</span>';
@@ -10216,6 +10350,17 @@ async function fetchRawsFWI(unitIdx, lat, lon, rxActive, openMeteoComps, chainSt
     console.log('[BurnWindow RAWS] unit', unitIdx, 'served from cache (' + Math.round((Date.now()-rawsCachedEntry.ts)/60000) + 'm old)');
   }
 
+  // ── Source 0: Burn Week shared copy (fetched with the event's Synoptic
+  // token on GitHub's servers, so phones need no token of their own) ─────
+  if(!stations && EVENT){
+    const pc = await fetchPrecache('raws.json');
+    const st = pc?.units?.[lat+'_'+lon];
+    if(st?.length && Date.now()-Date.parse(pc.fetchedAt) < RAWS_TTL){
+      stations = st;
+      console.log('[BurnWindow RAWS] unit', unitIdx, 'served from Burn Week shared copy');
+    }
+  }
+
   if(!stations){
     // ── Source 1: Synoptic stid query (requires token, supports RAWS) ────
     if(token){
@@ -10775,6 +10920,8 @@ function renderUnits(){
           ${unit.lastBurn?`<span class="uc-tag" title="Last recorded burn">🔥 last burn ${formatDate(unit.lastBurn)}<span style="color:var(--muted2);margin-left:5px;font-size:11px">(${burnAge(unit.lastBurn)})</span></span>`:'<span class="uc-tag" style="color:var(--out)">⚠ no burn record</span>'}
           ${unit.habitat?`<span class="uc-tag" style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(unit.habitat)}</span>`:''}
           ${unit.info?`<span class="uc-tag" style="${orgColor(unit)?'border-left:3px solid '+orgColor(unit):''}" title="${escHtml([unit.info.terrain&&'Terrain: '+unit.info.terrain, unit.info.breaks&&'Breaks: '+unit.info.breaks, unit.info.equipment&&'Equipment: '+unit.info.equipment, unit.info.county&&unit.info.county.trim()+' County'+(unit.info.township?', '+unit.info.township.trim()+' Twp':''), unit.info.planSubmitted&&'Burn plan submitted: '+unit.info.planSubmitted].filter(Boolean).join('\n'))}">${escHtml([unit.info.partner, unit.info.complexity&&unit.info.complexity+' complexity', unit.info.crew&&'crew '+unit.info.crew].filter(Boolean).join(' · '))}</span>`:''}
+          <span class="uc-tag wx-age" id="wxage${i}" onclick="refreshUnitWx(${i})" title="Age of this unit's forecast — tap to refresh it now">wx …</span>
+          ${isBurnDay(unit)?`<span class="uc-tag burnday-tag" title="Forecast refreshes every 15 min today">🔥 BURN DAY · wx every 15 min</span>`:''}
           <span id="snowTag${i}" style="flex-basis:100%;display:flex;flex-direction:column;gap:3px;"></span>
         </div>
         <div class="uc-rx-summary" id="rxsum${i}">${buildRxSummary(unit)}</div>
@@ -10808,6 +10955,7 @@ function renderUnits(){
           <button class="spot-wx-link" onclick="fetchSpotWx(${i})" title="Fetch NWS point forecast summary">📡 NWS Spot Wx</button>
         </span>
         <div class="uc-foot-right">
+          <button class="fc-sbtn ${isBurnDay(unit)?'accent':''}" onclick="toggleBurnDay(${i})" title="Burning this unit today? Its forecast then refreshes every 15 minutes until midnight.">${isBurnDay(unit)?'🔥 Burning today ✓':'🔥 Burning today?'}</button>
           <button class="fc-sbtn accent" onclick="openGNG(${i})" title="Go / No-Go Checklist">✔ Go/No-Go</button>
           <button class="fc-sbtn accent" onclick="openBurnLog(${i})" title="Burn Log">📒 Log</button>
           <a class="fc-sbtn" href="https://app.watchduty.org/@${unit.lat.toFixed(4)},${unit.lon.toFixed(4)},12z" target="_blank" rel="noopener" title="Open in Watch Duty">🗺 Watch Duty</a>
@@ -10818,11 +10966,11 @@ function renderUnits(){
     grid.appendChild(card);
 
     // Fetch + render — stagger requests 500ms apart to avoid rate-limiting Open-Meteo
-    const _fetchDelay = cget(`wx9_${unit.lat}_${unit.lon}`) ? 0 : i * 500;
+    const _fetchDelay = wxCacheAge(unit.lat, unit.lon) < unitWxMaxAge(unit) ? 0 : i * 500;
     setTimeout(function(){
     if(gen!==_renderGen) return;
     Promise.all([
-      fetchWeather(unit.lat, unit.lon),
+      fetchWeather(unit.lat, unit.lon, unitWxMaxAge(unit)),
       fetchAlerts(unit.lat, unit.lon),
     ]).then(([wx, alerts])=>{
       if(gen!==_renderGen) return;
@@ -11034,6 +11182,7 @@ function renderUnits(){
 
       // Store wx + chain state for clickable days and refreshUnitRx
       wxStore[i]={wx, rx, alerts, chainState};
+      updateWxAge(i);
 
       // Forecast strip (clickable days)
       const fcEl=document.getElementById('fc'+i);
@@ -12120,6 +12269,8 @@ if(EVENT){
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&Date.now()-(eventSheet()?.fetchedAt||0)>EVENT_SYNC_MS) syncEventUnits(); });
   setInterval(updateEventStatus, 60000);
 }
+setTimeout(_wxRefreshTick, 5*60*1000 + Math.random()*60000);
+setInterval(()=>units.forEach((_,i)=>updateWxAge(i)), 60000);
 detectStateAndRenderLinks();
 // Update map markers after units render (slight delay for status colors)
 setTimeout(updateMapUnits, 2500);
