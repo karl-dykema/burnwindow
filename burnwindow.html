@@ -424,7 +424,9 @@ body.daylight .sum-snow { color:#2a78b8; }
 
 /* ═══ CONDITIONS GRID ════════════════════════════════════════════════════ */
 .cond-section { padding: 10px 16px; border-bottom: 1px solid var(--border); }
-.cond-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+/* As many boxes per row as fit (2 on phones, 3–4 on wider cards) so every value shows in full */
+.cond-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+body.mobile-view .cond-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .cond-cell {
   background: var(--bg); border: 1px solid var(--border); border-radius: 2px;
   padding: 8px 10px; position: relative; overflow: hidden;
@@ -439,9 +441,9 @@ body.daylight .sum-snow { color:#2a78b8; }
 .cond-cell.warn::before { background: var(--marginal); }
 .cond-cell.bad::before  { background: var(--out); }
 .cond-cell.na::before   { background: var(--border2); }
-.cc-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0; color: var(--muted); text-transform: uppercase; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cc-value { font-family: var(--mono); font-size: 18px; color: var(--text); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cc-thresh { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-label { font-family: var(--mono); font-size: 11px; letter-spacing: 0; color: var(--muted); text-transform: uppercase; margin-bottom: 3px; }
+.cc-value { font-family: var(--mono); font-size: 18px; color: var(--text); font-weight: 500; overflow-wrap: anywhere; line-height: 1.2; }
+.cc-thresh { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 2px; }
 
 /* ═══ ALERT BANNER ═══════════════════════════════════════════════════════ */
 .alert-banner {
@@ -3718,10 +3720,9 @@ function selectForecastDay(unitIdx, fi){
         {label:'Dir',       value:dir,                           thresh:windDirCellText(wdir,wind,rx), status:windDirStatus(wdir,wind,rx)},
         {label:'Temp',      value:Math.round(temp)+'°F',         thresh:'>'+rx.tempMin+'°F',              status:condStatusFor(temp,rx.tempMin,null)},
         {label:'Precip',    value:precip+'%',                    thresh:'<'+rx.precipMax+'%',             status:condStatusFor(precip,null,rx.precipMax)},
-        {label:'Vent',      value:viN.label,                     thresh:'VI '+viN.vi+' (MI)',  status:viN.cls==='vi-good'?'good':viN.cls==='vi-marginal'?'warn':'bad'},
+        {label:'Vent',      value:viN.vi,                         thresh:viN.label,  status:viN.cls==='vi-good'?'good':viN.cls==='vi-marginal'?'warn':'bad'},
         {label:'Overall',   value:fv==='in'?'IN RX':fv==='marginal'?'MARGINAL':'OUT', thresh:'noon est.', status:fv==='in'?'good':fv==='marginal'?'warn':'bad'},
       ];
-      cg.style.gridTemplateColumns='repeat(4,1fr)';
       cg.innerHTML=cells2.map(c=>`<div class="cond-cell ${c.status}"><div class="cc-label">${c.label}</div><div class="cc-value">${c.value}</div><div class="cc-thresh">${c.thresh}</div></div>`).join('');
 
       // ── Fuels row for forecast day ─────────────────────────────────────────
@@ -11104,11 +11105,10 @@ function refreshUnitRx(idx){
       {label:'Dir',        value:dir,                                           thresh:windDirCellText(cur.wind_direction_10m,cur.wind_speed_10m,rxActive),  status:windDirStatus(cur.wind_direction_10m,cur.wind_speed_10m,rxActive)},
       {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',           thresh:'>'+rxActive.tempMin+'°F',                 status:condStatusFor(cur.temperature_2m, rxActive.tempMin, null)},
       {label:'Precip',     value:cur.precipitation_probability+'%',             thresh:'<'+rxActive.precipMax+'%',                status:condStatusFor(cur.precipitation_probability, null, rxActive.precipMax)},
-      {label:'Vent',       value:viData.label,                                  thresh:'VI '+viData.vi+' (MI)',status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
+      {label:'Vent',       value:viData.vi,                                      thresh:viData.label,status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
       {label:'Overall',    value:verdict==='in'?'IN RX':verdict==='marginal'?'MARGINAL':'OUT', thresh:'current', status:verdict==='in'?'good':verdict==='marginal'?'warn':'bad'},
     ];
     // Update conditions grid to 4-col for 8 cells
-    cg.style.gridTemplateColumns = 'repeat(4, 1fr)';
     cg.innerHTML = cells2.map(c =>
       '<div class="cond-cell ' + c.status + '">'
       + '<div class="cc-label">' + c.label + '</div>'
@@ -11232,7 +11232,7 @@ function renderUnits(){
     <div class="hourly-time-row" id="simTimeRow"></div>
         <div class="rx-window-summary" id="rxws${i}"><span class="rxws-label">Loading forecast…</span></div>
       </div>
-      <div class="cond-section"><div class="cond-grid" id="cg${i}" style="grid-template-columns:repeat(4,1fr)">
+      <div class="cond-section"><div class="cond-grid" id="cg${i}">
         ${Array(8).fill('<div class="cond-cell na"><div class="cc-label">—</div><div class="cc-value">—</div></div>').join('')}
       </div></div>
       <div id="alerts${i}"></div>
@@ -11429,10 +11429,9 @@ function renderUnits(){
           {label:'Dir',        value:dir, thresh:windDirCellText(cur.wind_direction_10m,cur.wind_speed_10m,rxActive), status:windDirStatus(cur.wind_direction_10m,cur.wind_speed_10m,rxActive)},
           {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',          thresh:'>'+rxActive.tempMin+'°F',                   status:condStatusFor(cur.temperature_2m,rxActive.tempMin,null)},
           {label:'Precip',     value:cur.precipitation_probability+'%',            thresh:'<'+rxActive.precipMax+'%',                  status:condStatusFor(cur.precipitation_probability,null,rxActive.precipMax)},
-          {label:'Vent',       value:viData.label, thresh:'VI '+viData.vi+' (MI)', status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
+          {label:'Vent',       value:viData.vi, thresh:viData.label, status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
           {label:'Overall',    value:verdict==='in'?'IN RX':verdict==='marginal'?'MARGINAL':'OUT', thresh:'current', status:verdict==='in'?'good':verdict==='marginal'?'warn':'bad'},
         ];
-        cg.style.gridTemplateColumns='repeat(4,1fr)';
         cg.innerHTML=cells2.map(c=>
           '<div class="cond-cell '+c.status+'">'
           +'<div class="cc-label">'+c.label+'</div>'
