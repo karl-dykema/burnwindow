@@ -250,7 +250,7 @@ body::before {
 
 /* ═══ RANKED SUMMARY ═════════════════════════════════════════════════════ */
 .summary-bar {
-  display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; margin-bottom: 20px;
 }
 .sum-chip {
   display: flex; align-items: center; gap: 10px;
@@ -268,8 +268,11 @@ body::before {
 .sum-dot.in { background: var(--in); box-shadow: 0 0 5px var(--in); }
 .sum-dot.marginal { background: var(--marginal); box-shadow: 0 0 5px var(--marginal); }
 .sum-dot.out { background: var(--out); box-shadow: 0 0 5px var(--out); }
-.sum-name { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; font-weight: 500; }
-.sum-status { color: var(--muted); font-size: 13px; letter-spacing: .5px; }
+.sum-name { color: var(--text); font-weight: 600; min-width: 0; flex: 1; line-height: 1.25; }
+.nm-main { display:block; }
+.nm-sub  { display:block; font-size:.78em; font-weight:400; color:var(--muted); letter-spacing:.3px; margin-top:1px; }
+.uc-name .nm-sub { font-size:.62em; letter-spacing:1px; margin-top:2px; }
+.sum-status { color: var(--muted); font-size: 13px; letter-spacing: .5px; flex: none; }
 
 /* ═══ SECTION DIVIDER ════════════════════════════════════════════════════ */
 .sec-div {
@@ -359,6 +362,22 @@ body::before {
 }
 .hourly-lbl { font-family: var(--mono); font-size: 12px; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; display: block; margin-bottom: 7px; }
 .hourly-legend { display: flex; gap: 12px; }
+/* ═══ Fold-out section headers (map, 5-day outlook) ═══════════════════════ */
+.fold-head { display:flex; align-items:center; gap:14px; margin-top:14px; padding:12px 16px; cursor:pointer; user-select:none;
+  background:linear-gradient(90deg,rgba(212,120,14,.13),rgba(212,120,14,.03) 70%); border:1px solid var(--border2); border-left:3px solid var(--amber);
+  border-radius:8px; transition:border-color .2s, background .2s; }
+.fold-head:hover { border-color:rgba(212,120,14,.6); border-left-color:var(--amber); background:linear-gradient(90deg,rgba(212,120,14,.2),rgba(212,120,14,.05) 70%); }
+.fold-head.open { border-radius:8px 8px 0 0; }
+.fh-icon { flex:none; width:40px; height:40px; display:grid; place-items:center; font-size:20px; border-radius:10px; background:rgba(212,120,14,.16); }
+.fh-text { min-width:0; }
+.fh-title { display:block; font-family:var(--disp); font-weight:600; font-size:19px; letter-spacing:2px; text-transform:uppercase; color:var(--amber2); line-height:1.1; }
+.fh-sub { display:block; font-family:var(--mono); font-size:13px; color:var(--muted); margin-top:3px; }
+.fh-right { margin-left:auto; display:flex; align-items:center; gap:14px; flex:none; }
+.fh-legend .hl-item { font-size:12px; }
+.fh-chev { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; border:1px solid var(--border2); color:var(--amber2); font-size:15px; transition:transform .25s; }
+.fold-head.open .fh-chev { transform:rotate(180deg); }
+.fold-body { border:1px solid var(--border2); border-top:none; border-radius:0 0 8px 8px; background:var(--panel); padding:12px 14px; margin-bottom:4px; }
+@media (max-width:600px){ .fh-legend { display:none; } .fh-title { font-size:17px; } .fold-head { padding:11px 12px; gap:11px; } }
 .hl-item { display: flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .hl-dot { width: 7px; height: 7px; border-radius: 50%; }
 .hl-dot.in { background: var(--in); }
@@ -810,13 +829,23 @@ body::before {
   font-size: 11px;
   color: var(--muted);
   text-align: right;
-  /* Truncate long unit names gracefully */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Long names wrap — never cut off */
+  white-space: normal;
+  overflow-wrap: anywhere;
   padding-right: 4px;
 }
 
+/* Org groups in the 5-day panel */
+.sim-group-hdr { font-family:var(--mono); font-size:14px; font-weight:600; color:var(--text); margin:12px 0 6px; padding-bottom:4px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px; }
+.sim-group-hdr:first-child { margin-top:0; }
+.sim-group-hdr i { width:11px; height:11px; border-radius:50%; display:inline-block; flex:none; }
+.sim-group-hdr span { color:var(--muted2); font-weight:400; font-size:12px; }
+#simWin5dBody .sim-row { grid-template-columns:240px 1fr; }
+#simWin5dBody .sim-row-label { font-size:13px; color:var(--text); text-align:left; white-space:normal; line-height:1.25; }
+@media (max-width:600px){
+  #simWin5dBody .sim-row { grid-template-columns:1fr; gap:3px; margin-bottom:9px; }
+  #simWin5dBody .sim-row-label { text-align:left; white-space:normal; }
+}
 /* ═══ 5-DAY ALL-UNITS OUTLOOK ════════════════════════════════════════════ */
 .sim5d-strip {
   display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap;
@@ -842,6 +871,8 @@ body::before {
 .eb-meta { font-family:var(--mono); font-size:16px; color:var(--text); margin-top:6px; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; }
 .eb-orgs { display:inline-flex; flex-wrap:wrap; gap:6px 14px; }
 .eb-subtitle { font-family:'Oswald',var(--mono),sans-serif; font-size:19px; letter-spacing:2px; text-transform:uppercase; color:var(--text); margin-top:2px; }
+.eb-base { color:var(--text); text-decoration:underline; text-decoration-color:rgba(212,120,14,.6); text-underline-offset:3px; }
+.eb-base:hover { color:var(--amber2); }
 .eb-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
 .eb-actions .tbar-btn { font-size:13px; padding:9px 14px; letter-spacing:1px; }
 .eb-ver { margin-left:auto; font-family:var(--mono); font-size:11px; color:var(--muted2); }
@@ -882,6 +913,11 @@ body.event-mode .rx-flow { display:block; }
 .rf-v.in  { border-color:rgba(94,184,94,.5);  background:rgba(94,184,94,.07); }  .rf-v.in  .rf-vh { color:var(--in); }
 .rf-v.mar { border-color:rgba(200,148,32,.55); background:rgba(200,148,32,.07); } .rf-v.mar .rf-vh { color:var(--marginal); }
 .rf-v.out { border-color:rgba(201,64,48,.55); background:rgba(201,64,48,.07); }  .rf-v.out .rf-vh { color:var(--out); }
+.rf-out2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+@media (max-width:560px){ .rf-out2 { grid-template-columns:1fr; } }
+.rf-li { margin-top:5px; }
+.rf-scale { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+.rf-scale span { border:1px solid; border-radius:12px; padding:3px 11px; font-size:13px; }
 .rf-note { font-size:13px; color:var(--muted2); margin-top:10px; text-align:center; }
 @media print { .rx-flow { display:none !important; } }
 .eb-org { display:inline-flex; align-items:center; gap:5px; color:var(--text); }
@@ -1479,8 +1515,12 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
 
 
 <!-- MAP SECTION -->
-<div class="sec-div" style="margin-top:8px;"><span class="sec-div-label">Burn Unit Map</span><div class="sec-div-line"></div><button class="tbar-btn" style="font-size:11px;padding:4px 12px" onclick="toggleMap()">▼ Show Map</button></div>
-<div id="mapSection" style="display:none;margin-bottom:20px;">
+<div class="fold-head" id="mapHead" onclick="toggleMap()" role="button" aria-expanded="false">
+  <span class="fh-icon">🗺</span>
+  <span class="fh-text"><span class="fh-title">Burn Unit Map</span><span class="fh-sub">Units, home base, wildfires</span></span>
+  <span class="fh-right"><span class="fh-chev">▾</span></span>
+</div>
+<div id="mapSection" class="fold-body" style="display:none;">
   <div style="position:relative;">
     <div id="bwMap" style="height:380px;border:1px solid var(--border2);border-radius:3px;"></div>
     <div class="map-legend">
@@ -1509,24 +1549,23 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
 </div>
 
 <!-- 5-DAY SIMULTANEOUS WINDOW — all units across 5 days -->
-<div id="simWin5d" style="display:none;margin-bottom:20px;">
-  <div style="background:var(--panel);border:1px solid var(--border2);border-top:2px solid var(--amber);border-radius:3px;padding:12px 16px;">
-
-    <!-- Header -->
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0;flex-wrap:wrap;gap:6px;cursor:pointer;" onclick="toggleSimWin5d()">
-      <span style="font-family:var(--disp);font-weight:600;font-size:13px;letter-spacing:3px;text-transform:uppercase;color:var(--amber)">⚡ 5-Day Window — All Units — click to expand</span>
-      <div style="display:flex;align-items:center;gap:12px;">
-        <div class="hourly-legend">
-          <div class="hl-item"><div class="hl-dot in"></div>In Rx</div>
-          <div class="hl-item"><div class="hl-dot marginal"></div>Marginal</div>
-          <div class="hl-item"><div class="hl-dot out"></div>Out</div>
-        </div>
-        <span id="simWin5dChevron" style="font-family:var(--mono);font-size:11px;color:var(--muted);">▶ Show</span>
-      </div>
+<div id="simWin5d" style="display:none;">
+  <div>
+    <div class="fold-head" id="simWin5dHead" onclick="toggleSimWin5d()" role="button" aria-expanded="false">
+      <span class="fh-icon">⚡</span>
+      <span class="fh-text"><span class="fh-title">5-Day Outlook</span><span class="fh-sub">Every unit, hour by hour</span></span>
+      <span class="fh-right">
+        <span class="hourly-legend fh-legend">
+          <span class="hl-item"><span class="hl-dot in"></span>In Rx</span>
+          <span class="hl-item"><span class="hl-dot marginal"></span>Marginal</span>
+          <span class="hl-item"><span class="hl-dot out"></span>Out</span>
+        </span>
+        <span class="fh-chev" id="simWin5dChevron">▾</span>
+      </span>
     </div>
 
     <!-- Collapsible body -->
-    <div id="simWin5dBody" style="display:none;margin-top:12px;">
+    <div id="simWin5dBody" class="fold-body" style="display:none;">
 
       <!-- Day selector strip -->
       <div class="sim5d-strip" id="sim5dStrip"></div>
@@ -1536,13 +1575,14 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
 
       <!-- Shared intersection row -->
       <div style="margin-top:6px;padding-top:8px;border-top:1px solid var(--border);">
-        <div class="sim-row-label" style="color:var(--amber2);font-weight:600;">⚡ All Units</div>
-        <div class="hourly-bar" id="sim5dBar"></div>
+        <div class="sim-row" style="border-left:3px solid transparent;padding-left:6px">
+          <div class="sim-row-label" style="color:var(--amber2);font-weight:600;">⚡ All Units</div>
+          <div class="hourly-bar" id="sim5dBar"></div>
+        </div>
+        <!-- Shared time axis, aligned with the bars -->
+        <div class="sim-row" style="border-left:3px solid transparent;padding-left:6px"><div></div><div class="hourly-time-row" id="sim5dTimeRow"></div></div>
         <div id="sim5dLbl" class="rx-window-summary" style="margin-top:4px;"></div>
       </div>
-
-      <!-- Shared time axis -->
-      <div class="hourly-time-row" id="sim5dTimeRow" style="margin-top:2px;"></div>
 
       <!-- Timezone normalization notice -->
       <div id="sim5dTzNote" style="display:none;font-family:var(--mono);font-size:10px;
@@ -2062,7 +2102,7 @@ function applyEventChrome(){
   const ver=(document.querySelector('.bw-version')?.textContent||'').trim();
   b.innerHTML=`<div class="eb-title">🔥 ${escHtml(EVENT.title)}</div>`
     +(EVENT.subtitle?`<div class="eb-subtitle">${escHtml(EVENT.subtitle)}</div>`:'')
-    +`<div class="eb-meta">${escHtml(EVENT.dates)}${EVENT.base?' · ⌂ '+escHtml(EVENT.base.name.replace(/ — home base$/,'')):''}</div>`
+    +`<div class="eb-meta">${escHtml(EVENT.dates)}${EVENT.base?` · <a class="eb-base" href="https://www.google.com/maps/dir/?api=1&destination=${EVENT.base.lat},${EVENT.base.lon}" target="_blank" rel="noopener" title="Directions">⌂ ${escHtml(EVENT.base.name.replace(/ — home base$/,''))} ↗</a>`:''}</div>`
     +`<div class="eb-meta"><span class="eb-orgs">${orgs}</span></div>`
     +`<div class="eb-meta eb-sync" id="ebSync"></div>`
     +`<div class="eb-actions" id="ebActions"><span class="eb-ver">BurnWindow ${escHtml(ver)}</span></div>`;
@@ -2106,8 +2146,31 @@ function renderRxFlow(){
       +`<div class="rf-v mar"><div class="rf-vh">MARGINAL</div>Near a limit, or Mitigated / light wind.</div>`
       +`<div class="rf-v out"><div class="rf-vh">OUT</div>A limit broken, Excluded wind, or Red Flag.</div>`
     +`</div>`
-    +`<div class="rf-note">Fire-danger numbers are for context only. Confirm on site.</div>`;
+    +`<div class="rf-note">Fire-danger numbers are for context only. Confirm on site.</div>`
+    +`<div class="rf-title" style="margin-top:30px">Where the fuel numbers come from</div>`
+    +step('🌤','Weather in','Forecast temp, RH, wind and rain, plus the last few months of weather for that spot.')
+    +arrow
+    +`<div class="rf-out2">`
+      +`<div class="rf-step"><div class="rf-head">American (USFS)</div>`
+        +`<div class="rf-li"><b>1-hr</b> grass &amp; litter: from temp + RH right now</div>`
+        +`<div class="rf-li"><b>10-hr / 100-hr</b> sticks &amp; branches: same, but slow to dry or wet</div>`
+        +`<div class="rf-li"><b>KBDI</b> drought: heat dries, rain refills</div></div>`
+      +`<div class="rf-step"><div class="rf-head">Canadian (FWI)</div>`
+        +`<div class="rf-li"><b>FFMC</b> surface litter · days</div>`
+        +`<div class="rf-li"><b>DMC</b> duff · weeks</div>`
+        +`<div class="rf-li"><b>DC</b> deep organic layer · months</div>`
+        +`<div class="rf-li"><b>ISI</b> = FFMC + wind → spread</div>`
+        +`<div class="rf-li"><b>BUI</b> = DMC + DC → fuel available</div>`
+        +`<div class="rf-li"><b>FWI</b> = ISI + BUI → intensity</div></div>`
+    +`</div>`
+    +arrow
+    +`<div class="rf-scale"><span class="fm-wet">wet</span><span class="fwi-low">damp</span><span class="fwi-moderate">dry</span><span class="fwi-high">very dry</span><span class="fwi-extreme">critical</span></div>`
+    +`<div class="rf-note">Estimated from weather, not measured fuel sticks. Treat as a guide.</div>`;
 }
+// Long unit names ("Robinson Forest - East Units") show as a main name with
+// a smaller second line, instead of being cut off with "…".
+function nameParts(n){ const m=String(n||'').split(/\s+[-–—]\s+/); return {main:m[0], sub:m.slice(1).join(' · ')}; }
+function nameHtml(n){ const p=nameParts(n); return `<span class="nm-main">${escHtml(p.main)}</span>`+(p.sub?`<span class="nm-sub">${escHtml(p.sub)}</span>`:''); }
 function orgColor(unit){ const p=unit?.info?.partner; return p?(orgList().find(o=>o.id===p)?.color||null):null; }
 
 // ═══ UNITS DATA ══════════════════════════════════════════════════════════
@@ -4196,10 +4259,10 @@ let mapShown=false;
 
 function toggleMap(){
   const sec=document.getElementById('mapSection');
-  const btn=event.target;
+  const head=document.getElementById('mapHead');
   if(!mapShown){
     sec.style.display='block';
-    btn.textContent='▲ Hide Map';
+    head.classList.add('open'); head.setAttribute('aria-expanded','true');
     mapShown=true;
     if(!map){
       setTimeout(initMap, 150); // wait for display:block to paint, longer for iOS
@@ -4208,7 +4271,7 @@ function toggleMap(){
     }
   } else {
     sec.style.display='none';
-    btn.textContent='▼ Show Map';
+    head.classList.remove('open'); head.setAttribute('aria-expanded','false');
     mapShown=false;
   }
 }
@@ -4547,7 +4610,8 @@ function toggleSimWin5d(){
   if(!body) return;
   const open = body.style.display !== 'none';
   body.style.display = open ? 'none' : 'block';
-  chevron.textContent = open ? '▶ Show' : '▲ Hide';
+  const head = document.getElementById('simWin5dHead');
+  if(head){ head.classList.toggle('open', !open); head.setAttribute('aria-expanded', String(!open)); }
 }
 
 function renderSimWindow5d(dayOffset){
@@ -4651,10 +4715,27 @@ function renderSimWindow5d(dayOffset){
   const sim5dRows = document.getElementById('sim5dRows');
   if(sim5dRows){
     const isToday5 = dayOffset === 0;
+    // Group rows by organisation (planning-sheet partner), in legend order
+    const orgs5 = orgList();
+    const orgOf = e => units[e.idx]?.info?.partner || '';
+    const rank  = id => { const i = orgs5.findIndex(o => o.id === id); return i < 0 ? 999 : i; };
+    const grouped = orgs5.length > 0;
+    if(grouped) entries5.sort((a, b) => rank(orgOf(a)) - rank(orgOf(b)) || a.idx - b.idx);
+    let lastOrg = null;
     sim5dRows.innerHTML = entries5.map(({ idx, cells, tz }) => {
       const unit      = units[idx];
       const name      = unit ? unit.name : 'Unit ' + idx;
-      const shortName = name.length > 18 ? name.slice(0, 17) + '…' : name;
+      const org       = grouped ? orgOf({idx}) : null;
+      const oc        = unit ? orgColor(unit) : null;
+      let hdr = '';
+      if(grouped && org !== lastOrg){
+        lastOrg = org;
+        const o = orgs5.find(x => x.id === org);
+        const n = entries5.filter(e => orgOf(e) === org).length;
+        hdr = '<div class="sim-group-hdr"><i style="background:' + (o?.color || 'var(--muted2)') + '"></i>'
+          + escHtml(o ? (o.name && o.name !== o.id ? o.id + ' · ' + o.name : o.id) : 'Other')
+          + ' <span>' + n + '</span></div>';
+      }
       const tzDelta   = Math.round(tz - refTz5);
       const tzBadge   = (multiTz5 && tzDelta !== 0)
         ? ' <span style="font-size:9px;opacity:.6;font-family:var(--mono)">UTC' + (tz >= 0 ? '+' : '') + tz + '</span>'
@@ -4665,8 +4746,8 @@ function renderSimWindow5d(dayOffset){
         + (h === 12 ? ' noon-mark' : '')
         + '" title="' + fmtH(h) + ': ' + s + '"></div>'
       ).join('');
-      return '<div class="sim-row">'
-        + '<div class="sim-row-label" title="' + name + '">' + shortName + tzBadge + '</div>'
+      return hdr + '<div class="sim-row" style="border-left:3px solid ' + (oc || 'transparent') + ';padding-left:6px">'
+        + '<div class="sim-row-label" title="' + escHtml(name) + '">' + nameHtml(name) + tzBadge + '</div>'
         + '<div class="hourly-bar">' + barHtml + '</div>'
         + '</div>';
     }).join('');
@@ -4732,7 +4813,7 @@ function renderSummary(summaries){
     const label=s.verdict==='in'?'IN RX':s.verdict==='marginal'?'MARGINAL':'OUT';
     return `<div class="sum-chip ${s.verdict}" onclick="document.getElementById('card${s.idx}')?.scrollIntoView({behavior:'smooth',block:'center'})">
       <div class="sum-dot ${s.verdict}"></div>
-      <span class="sum-name">${escHtml(s.name)}</span>
+      <span class="sum-name" title="${escHtml(s.name)}">${nameHtml(s.name)}</span>
       <span class="sum-status">${label}</span>
     </div>`;
   }).join('');
@@ -11013,7 +11094,7 @@ function renderUnits(){
     card.innerHTML=`
       <div class="unit-accent loading" id="acc${i}"></div>
       <div class="uc-head">
-        <div class="uc-name">${escHtml(unit.name)}</div>
+        <div class="uc-name">${nameHtml(unit.name)}</div>
         <div class="verdict loading" id="v${i}"><div class="verdict-dot"></div><span>···</span></div>
         <div class="uc-details">
           ${unit.acres?`<span class="uc-tag acres">⬛ ${unit.acres} acres</span>`:''}
