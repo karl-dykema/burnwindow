@@ -4178,10 +4178,11 @@ function unitPopupHtml(unit, i, status){
     + row('County', [inf.county && inf.county.trim(), inf.township && inf.township.trim()+' Twp'].filter(Boolean).join(', '))
     + `</table>`
     + (inf.locSource ? `<div style="color:#8a5a00;margin-top:3px;font-size:11px">⚠ Location approximate — ${escHtml(inf.locSource)}</div>` : '')
-    + `<div style="margin-top:5px;display:flex;gap:10px;flex-wrap:wrap">`
-    + `<a href="#" onclick="document.getElementById('card${i}')?.scrollIntoView({behavior:'smooth',block:'start'});return false">Go to card ↓</a>`
-    + `<a href="https://www.google.com/maps/dir/?api=1&destination=${unit.lat},${unit.lon}" target="_blank" rel="noopener">Directions ↗</a>`
-    + `</div></div>`;
+    + `<button onclick="map.closePopup();document.getElementById('card${i}')?.scrollIntoView({behavior:'smooth',block:'start'})" `
+    + `style="display:block;width:100%;margin-top:7px;padding:7px 8px;background:#d4780e;color:#111;border:0;border-radius:3px;font:bold 12px monospace;cursor:pointer">`
+    + `View full prescription &amp; weather ↓</button>`
+    + `<a href="https://www.google.com/maps/dir/?api=1&destination=${unit.lat},${unit.lon}" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px">Directions ↗</a>`
+    + `</div>`;
 }
 
 function updateMapUnits(){
