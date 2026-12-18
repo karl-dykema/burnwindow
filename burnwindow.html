@@ -841,6 +841,7 @@ body::before {
 .eb-title { font-family:'Oswald',var(--mono),sans-serif; font-size:30px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:var(--amber2); line-height:1.15; }
 .eb-meta { font-family:var(--mono); font-size:16px; color:var(--text); margin-top:6px; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; }
 .eb-orgs { display:inline-flex; flex-wrap:wrap; gap:6px 14px; }
+.eb-subtitle { font-family:'Oswald',var(--mono),sans-serif; font-size:19px; letter-spacing:2px; text-transform:uppercase; color:var(--text); margin-top:2px; }
 .eb-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
 .eb-actions .tbar-btn { font-size:13px; padding:9px 14px; letter-spacing:1px; }
 .eb-ver { margin-left:auto; font-family:var(--mono); font-size:11px; color:var(--muted2); }
@@ -885,7 +886,7 @@ body.event-mode .rx-flow { display:block; }
 @media print { .rx-flow { display:none !important; } }
 .eb-org { display:inline-flex; align-items:center; gap:5px; color:var(--text); }
 .eb-org i { width:10px; height:10px; border-radius:50%; display:inline-block; }
-@media (max-width:600px){ .eb-title{font-size:24px} .eb-meta{font-size:15px} .eb-actions .tbar-btn{flex:1 1 auto} .eb-ver{width:100%;text-align:right} }
+@media (max-width:600px){ .eb-title{font-size:24px} .eb-subtitle{font-size:16px} .eb-meta{font-size:15px} .eb-actions .tbar-btn{flex:1 1 auto} .eb-ver{width:100%;text-align:right} }
 .map-legend {
   position: absolute; bottom: 12px; right: 12px; z-index: 800;
   background: rgba(14,12,8,.88); border: 1px solid var(--border2);
@@ -1938,7 +1939,7 @@ const wxEmoji=c=>{if(c==0)return'☀️';if(c<=2)return'🌤️';if(c<=3)return'
 // (burn log dates, FBP fuel type, Rx number overrides).
 const EVENTS={
   burnweek2027:{
-    title:'West Michigan Burn Week 2027',
+    title:'West Michigan Burn Week 2027', subtitle:'Live Prescription Monitor',
     dates:'May 2–8, 2027',
     base:{name:'Legends Ranch — home base', lat:43.73987, lon:-85.83913},
     orgs:{
@@ -2053,13 +2054,14 @@ function orgList(){
 }
 function applyEventChrome(){
   if(!EVENT) return;
-  document.title=EVENT.title+' — BurnWindow';
+  document.title=EVENT.title+(EVENT.subtitle?' — '+EVENT.subtitle:'');
   const sub=document.querySelector('.bw-sub'); if(sub) sub.textContent=EVENT.title;
   const tb=document.querySelector('.topbar'); if(!tb||document.getElementById('eventBanner')) return;
   const b=document.createElement('div'); b.id='eventBanner'; b.className='event-banner';
   const orgs=Object.entries(EVENT.orgs||{}).map(([id,o])=>`<span class="eb-org" title="${escHtml(o.name||id)}"><i style="background:${o.color}"></i>${escHtml(id)}</span>`).join('');
   const ver=(document.querySelector('.bw-version')?.textContent||'').trim();
   b.innerHTML=`<div class="eb-title">🔥 ${escHtml(EVENT.title)}</div>`
+    +(EVENT.subtitle?`<div class="eb-subtitle">${escHtml(EVENT.subtitle)}</div>`:'')
     +`<div class="eb-meta">${escHtml(EVENT.dates)}${EVENT.base?' · ⌂ '+escHtml(EVENT.base.name.replace(/ — home base$/,'')):''}</div>`
     +`<div class="eb-meta"><span class="eb-orgs">${orgs}</span></div>`
     +`<div class="eb-meta eb-sync" id="ebSync"></div>`
