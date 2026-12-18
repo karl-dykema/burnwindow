@@ -4184,7 +4184,7 @@ function unitPopupHtml(unit, i, status){
     + `<table style="border-collapse:collapse;margin-top:3px">`
     + row('Acres', unit.acres)
     + row('Complexity', inf.complexity)
-    + row('Crew', inf.crew)
+    + row('Crew size', inf.crew)
     + row('Equipment', inf.equipment)
     + row('Fuels', unit.habitat)
     + row('Terrain', inf.terrain)
@@ -10950,7 +10950,7 @@ function renderUnits(){
           ${unit.acres?`<span class="uc-tag acres">⬛ ${unit.acres} acres</span>`:''}
           ${unit.lastBurn?`<span class="uc-tag" title="Last recorded burn">🔥 last burn ${formatDate(unit.lastBurn)}<span style="color:var(--muted2);margin-left:5px;font-size:11px">(${burnAge(unit.lastBurn)})</span></span>`:'<span class="uc-tag" style="color:var(--out)">⚠ no burn record</span>'}
           ${unit.habitat?`<span class="uc-tag" style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(unit.habitat)}</span>`:''}
-          ${unit.info?`<span class="uc-tag" style="${orgColor(unit)?'border-left:3px solid '+orgColor(unit):''}" title="${escHtml([unit.info.terrain&&'Terrain: '+unit.info.terrain, unit.info.breaks&&'Breaks: '+unit.info.breaks, unit.info.equipment&&'Equipment: '+unit.info.equipment, unit.info.county&&unit.info.county.trim()+' County'+(unit.info.township?', '+unit.info.township.trim()+' Twp':''), unit.info.planSubmitted&&'Burn plan submitted: '+unit.info.planSubmitted].filter(Boolean).join('\n'))}">${escHtml([unit.info.partner, unit.info.complexity&&unit.info.complexity+' complexity', unit.info.crew&&'crew '+unit.info.crew].filter(Boolean).join(' · '))}</span>`:''}
+          ${unit.info?`<span class="uc-tag" style="${orgColor(unit)?'border-left:3px solid '+orgColor(unit):''}" title="${escHtml([unit.info.terrain&&'Terrain: '+unit.info.terrain, unit.info.breaks&&'Breaks: '+unit.info.breaks, unit.info.equipment&&'Equipment: '+unit.info.equipment, unit.info.county&&unit.info.county.trim()+' County'+(unit.info.township?', '+unit.info.township.trim()+' Twp':''), unit.info.planSubmitted&&'Burn plan submitted: '+unit.info.planSubmitted].filter(Boolean).join('\n'))}">${escHtml([unit.info.partner, unit.info.complexity&&unit.info.complexity+' complexity', unit.info.crew&&'Crew size: '+unit.info.crew].filter(Boolean).join(' · '))}</span>`:''}
           <span class="uc-tag wx-age" id="wxage${i}" onclick="refreshUnitWx(${i})" title="How old this unit's forecast is (green fresh, amber aging, red old). Tap to refresh it now.">⟳ Forecast loading…</span>
           ${isBurnDay(unit)?`<span class="uc-tag burnday-tag" title="Forecast refreshes every 15 min today">🔥 BURN DAY · wx every 15 min</span>`:''}
           <span id="snowTag${i}" style="flex-basis:100%;display:flex;flex-direction:column;gap:3px;"></span>
