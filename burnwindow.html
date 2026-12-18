@@ -842,6 +842,11 @@ body::before {
 .uc-tag.wx-age.old   { color:var(--out); border-color:rgba(201,64,48,.5); }
 .uc-tag.burnday-tag  { color:var(--amber2); border-color:var(--amber); font-weight:600; }
 .eb-sync { display:block; font-size:11px; color:var(--muted2); }
+.event-footer { max-width:900px; margin:28px auto 40px; padding:14px 16px; border-top:1px solid var(--border2); font-family:var(--mono); font-size:12px; line-height:1.55; color:var(--muted); }
+.event-footer .ef-title { color:var(--amber2); text-transform:uppercase; letter-spacing:1.5px; font-size:11px; margin-bottom:6px; }
+.event-footer p { margin:0 0 8px; }
+.event-footer b { color:var(--text); font-weight:600; }
+@media print { .event-footer { display:none; } }
 .eb-sync a { color:var(--amber2); }
 /* Event units come from the planning sheet: no adding/removing on a device */
 body.event-mode .add-unit, body.event-mode .fc-sbtn.danger { display:none; }
@@ -2025,6 +2030,13 @@ function applyEventChrome(){
   tb.insertAdjacentElement('afterend',b);
   document.body.classList.add('event-mode');
   updateEventStatus();
+  // Footer: what this shared page is and how fresh its data is
+  const f=document.createElement('div'); f.className='event-footer';
+  f.innerHTML=`<div class="ef-title">About this page</div>`
+    +`<p>This is a <b>shared event page</b> for ${escHtml(EVENT.title)}. Everyone who opens this link sees the same burn units. They come from the organizers' planning sheet and update automatically (checked about every 10 minutes). To add or change a unit, edit the sheet, not this page.</p>`
+    +`<p>To keep a crowd of phones on one wifi from overloading the weather services, <b>weather comes from a shared copy</b> refreshed about every 30 minutes (RAWS/airport station readings about every 10 minutes, air quality about every 30 minutes). A unit marked <b>🔥 Burning today</b> gets its forecast directly every 15 minutes. The <b>wx</b> badge on each card shows how old its forecast is (green fresh, amber aging, red old); tap it to refresh that unit now.</p>`
+    +`<p>Forecasts, fire-weather indices and fire-behavior numbers are planning aids. Confirm conditions on site, and follow your burn plan and the NWS spot forecast.</p>`;
+  document.body.appendChild(f);
 }
 function orgColor(unit){ const p=unit?.info?.partner; return p?(orgList().find(o=>o.id===p)?.color||null):null; }
 
