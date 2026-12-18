@@ -242,6 +242,10 @@ body::before {
   border-radius: 2px; cursor: pointer; transition: all .15s; user-select: none;
 }
 .dir-chip.on { background: rgba(212,120,14,.15); border-color: rgba(212,120,14,.5); color: var(--amber2); }
+/* Mitigated: acceptable only with mitigation → hours in this direction read MARGINAL */
+.dir-chip.mit { background: rgba(200,148,32,.08); border: 1px dashed rgba(200,148,32,.7); color: #c89420; }
+.dir-chip.mit::after { content: ' M'; font-size: 9px; vertical-align: super; }
+.dir-legend { font-family: var(--mono); font-size: 10px; color: var(--muted2); margin-top: 5px; }
 
 /* ═══ RANKED SUMMARY ═════════════════════════════════════════════════════ */
 .summary-bar {
@@ -1396,7 +1400,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
     <div class="rx-field"><label>KBDI Max</label><div class="irow"><input class="rx-input" id="rxKbdiMax" type="number" min="0" max="800" placeholder="off" oninput="onGlobalRxChange()"><span class="rx-unit">0–800</span></div></div>
   </div>
   <div style="margin-top:12px;">
-    <div class="rx-dirs-label">Acceptable Wind Directions</div>
+    <div class="rx-dirs-label">Wind Directions (wind blowing from)</div>
     <div class="dir-row" id="rxDirRow">
       <div class="dir-chip on" data-d="N" onclick="toggleDir(this)">N</div>
       <div class="dir-chip on" data-d="NE" onclick="toggleDir(this)">NE</div>
@@ -1407,6 +1411,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
       <div class="dir-chip on" data-d="W" onclick="toggleDir(this)">W</div>
       <div class="dir-chip on" data-d="NW" onclick="toggleDir(this)">NW</div>
     </div>
+    <div class="dir-legend">Tap to cycle: <span style="color:var(--amber2)">Preferred</span> → <span style="color:#c89420">Mitigated (M) = marginal</span> → off = excluded</div>
   </div>
 </div>
 </div><!-- /rx-drawer -->
@@ -1764,7 +1769,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
         <div><label class="mfl">ROS Max <span style="color:var(--muted2);font-size:10px">(FBP)</span></label><div class="irow"><input class="mfi" id="uRosMax" type="number" min="0" step="0.5" placeholder="none"><span class="iunit">m/min</span></div></div>
       </div>
       <div style="margin-bottom:14px;">
-        <label class="mfl">Acceptable Wind Directions <span style="color:var(--muted2);font-size:10px;letter-spacing:0">(leave all off = use global)</span></label>
+        <label class="mfl">Wind Directions <span style="color:var(--muted2);font-size:10px;letter-spacing:0">(wind blowing from · leave all off = use global)</span></label>
         <div class="dir-row" id="unitDirRow">
           <div class="dir-chip" data-d="N" onclick="toggleUnitDir(this)">N</div>
           <div class="dir-chip" data-d="NE" onclick="toggleUnitDir(this)">NE</div>
@@ -1775,6 +1780,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
           <div class="dir-chip" data-d="W" onclick="toggleUnitDir(this)">W</div>
           <div class="dir-chip" data-d="NW" onclick="toggleUnitDir(this)">NW</div>
         </div>
+        <div class="dir-legend">Tap to cycle: <span style="color:var(--amber2)">Preferred</span> → <span style="color:#c89420">Mitigated (M) = marginal</span> → off = excluded</div>
       </div>
       <div style="margin-top:4px;margin-bottom:14px;">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;" title="When checked, snow cover on the ground will not downgrade this unit's verdict. Use for units where burning through patchy or shallow snow is part of the plan.">
@@ -1883,7 +1889,8 @@ let units=JSON.parse(localStorage.getItem('bw_units')||'null')||[
 
 // ═══ PRESCRIPTION (live from inputs) ════════════════════════════════════
 function getRx(){
-  const activeDirs=[...document.querySelectorAll('#rxDirRow .dir-chip.on')].map(el=>el.dataset.d);
+  const activeDirs=[...document.querySelectorAll('#rxDirRow .dir-chip.on, #rxDirRow .dir-chip.mit')].map(el=>el.dataset.d);
+  const mitDirs=[...document.querySelectorAll('#rxDirRow .dir-chip.mit')].map(el=>el.dataset.d);
   return{
     rhMin:parseFloat(document.getElementById('rxRhMin').value)||25,
     rhMax:parseFloat(document.getElementById('rxRhMax').value)||55,
@@ -1904,7 +1911,8 @@ function getRx(){
     gustMax: parseFloat(document.getElementById('rxGustMax').value) || null,
     // KBDI maximum — drought limit; >400 = elevated risk
     kbdiMax: parseFloat(document.getElementById('rxKbdiMax').value) || null,
-    dirs:activeDirs
+    dirs:activeDirs,
+    dirsM:mitDirs
   };
 }
 // Get effective prescription for a unit: unit-level overrides global field-by-field
@@ -1919,6 +1927,7 @@ function getRxForUnit(unit){
     tempMin: u.tempMin !=null ? u.tempMin : g.tempMin,
     precipMax:u.precipMax!=null?u.precipMax:g.precipMax,
     dirs:    (u.dirs&&u.dirs.length)  ? u.dirs  : g.dirs,
+    dirsM:   (u.dirs&&u.dirs.length)  ? (u.dirsM||[]) : (g.dirsM||[]),
     ffmcMax: u.ffmcMax != null ? u.ffmcMax : g.ffmcMax,
     isiMax:  u.isiMax  != null ? u.isiMax  : g.isiMax,
     buiMax:  u.buiMax  != null ? u.buiMax  : g.buiMax,
@@ -1946,7 +1955,7 @@ function resetRx(){
   document.getElementById('rxKbdiMax').value='';
   document.querySelectorAll('#rxDirRow .dir-chip').forEach(el=>{
     const on=['N','NE','S','SW','W','NW'].includes(el.dataset.d);
-    el.classList.toggle('on',on);
+    el.classList.toggle('on',on); el.classList.remove('mit');
   });
   try{ localStorage.removeItem(GRX_KEY); }catch(e){}
   onGlobalRxChange();
@@ -1961,8 +1970,22 @@ function toggleRxDrawer(){
   btn.style.color=open?'var(--amber2)':'';
 }
 
-function toggleDir(el){el.classList.toggle('on');onGlobalRxChange();}
-function toggleUnitDir(el){el.classList.toggle('on');}
+// Direction chips cycle: excluded (off) → preferred (.on) → mitigated (.mit) → excluded
+function cycleDirChip(el){
+  if(el.classList.contains('on')){ el.classList.remove('on'); el.classList.add('mit'); }
+  else if(el.classList.contains('mit')){ el.classList.remove('mit'); }
+  else el.classList.add('on');
+}
+function toggleDir(el){cycleDirChip(el);onGlobalRxChange();}
+function toggleUnitDir(el){cycleDirChip(el);}
+// Set a chip row from {dirs, dirsM}
+function setDirChips(rowSel, dirs, dirsM){
+  document.querySelectorAll(rowSel+' .dir-chip').forEach(el=>{
+    const d=el.dataset.d, m=(dirsM||[]).includes(d);
+    el.classList.toggle('mit', m);
+    el.classList.toggle('on', !m && (dirs||[]).includes(d));
+  });
+}
 function onFuelTypeChange(sel){
   const curingRow = document.getElementById('fbpCuringRow');
   if(curingRow) curingRow.style.display = (sel.value === 'O-1a' || sel.value === 'O-1b') ? '' : 'none';
@@ -2066,11 +2089,89 @@ async function fetchAlerts(lat,lon){
   }catch(e){return[];}
 }
 
+// ═══ WIND DIRECTION GRADES ════════════════════════════════════════════════
+// Each of the 8 directions (wind blowing FROM, as Open-Meteo reports it) is
+// Preferred (P), Mitigated (M) or Excluded (E) — the scheme burn plans and the
+// Burn Week planning sheet use. Stored on an rx as:
+//   dirs  — every acceptable direction (P + M); same meaning as before, so
+//           older saved units keep working. Empty = any direction.
+//   dirsM — the subset that needs mitigation. An hour with that wind is
+//           MARGINAL, never IN.
+const WIND_NONE='—'; // dirs placeholder when every direction is excluded
+function windGrade(dir, rx){
+  const d=rx?.dirs||[];
+  if(!d.length) return 'P';
+  if(!d.includes(dir)) return 'E';
+  return (rx.dirsM||[]).includes(dir)?'M':'P';
+}
+// ── Sliding scale ──
+// The forecast's 8 compass points are coarser than reality: a 2° shift should
+// not flip a unit from IN to OUT. So an excluded direction is softened to
+// MARGINAL when the wind is
+//   • within WIND_RIM_DEG of an acceptable sector's edge, or
+//   • lighter than WIND_LIGHT_MPH (forecast direction is mostly noise then).
+// The hourly bar also uses a 3-hour average direction (smoothedDirAt).
+const WIND_RIM_DEG = 10;
+const WIND_LIGHT_MPH = 5;
+function windGradeDeg(deg, mph, rx){
+  const d = rx?.dirs || [];
+  if(!d.length) return 'P';
+  const g = windGrade(degToDir(deg), rx);
+  if(g !== 'E') return g;
+  if(deg == null) return 'M';
+  if(mph != null && mph < WIND_LIGHT_MPH) return 'M';
+  for(const s of d){
+    const i = DIRS.indexOf(s); if(i < 0) continue;
+    const off = Math.abs(((deg - i * 45) % 360 + 540) % 360 - 180); // degrees from sector centre
+    if(off <= 22.5 + WIND_RIM_DEG) return 'M';
+  }
+  return 'E';
+}
+// Speed-weighted vector mean of the wind direction over hours idx-1..idx+1
+function smoothedDirAt(WD, W, idx){
+  let x = 0, y = 0;
+  for(let k = idx - 1; k <= idx + 1; k++){
+    const d = WD?.[k]; if(d == null) continue;
+    const w = Math.max(0.5, W?.[k] ?? 1), r = d * Math.PI / 180;
+    x += w * Math.sin(r); y += w * Math.cos(r);
+  }
+  if(x === 0 && y === 0) return WD?.[idx];
+  return (Math.atan2(x, y) * 180 / Math.PI + 360) % 360;
+}
+// Short label for the Dir cell: what grade the current wind gets, and why
+// when the sliding scale softened it. The full direction list is in the
+// card's Rx pills (windDirThresh).
+function windDirCellText(deg, mph, rx){
+  if(!(rx?.dirs||[]).length) return 'any dir';
+  const raw = windGrade(degToDir(deg), rx), g = windGradeDeg(deg, mph, rx);
+  if(g === 'P') return 'preferred';
+  if(g === 'E') return 'excluded';
+  if(raw === 'M') return 'mitigated';
+  return (mph != null && mph < WIND_LIGHT_MPH) ? 'light wind' : 'near edge';
+}
+// Status for the conditions-grid Dir cell (deg + speed → good/warn/bad)
+function windDirStatus(deg, mph, rx){ return {P:'good',M:'warn',E:'bad'}[windGradeDeg(deg, mph, rx)]; }
+function windDirThresh(rx){
+  const d=(rx?.dirs||[]).filter(x=>x!==WIND_NONE);
+  if(!(rx?.dirs||[]).length) return 'any';
+  if(!d.length) return 'none';
+  const m=rx.dirsM||[], p=d.filter(x=>!m.includes(x));
+  return (p.length?p.join(' ')+' ✓':'')+(m.length?(p.length?' · ':'')+m.join(' ')+' M':'');
+}
+// windGradesToRx({N:'P',NE:'M',E:'E',...}) → {dirs, dirsM}, or null when no
+// direction is graded (= inherit the default). In a partly graded set, a blank
+// direction counts as excluded. Accepts P/M/E or words starting with them.
+function windGradesToRx(grades){
+  const v=DIRS.map(d=>String(grades?.[d]??'').trim().toUpperCase().charAt(0));
+  if(v.every(x=>!x)) return null;
+  const dirs=[], dirsM=[];
+  DIRS.forEach((d,i)=>{ if(v[i]==='P') dirs.push(d); else if(v[i]==='M'){ dirs.push(d); dirsM.push(d); } });
+  return { dirs: dirs.length?dirs:[WIND_NONE], dirsM };
+}
+
 // ═══ PRESCRIPTION EVALUATION ═════════════════════════════════════════════
 // Returns 'in' | 'marginal' | 'out' for a single set of conditions vs prescription
 function evalHour(rh, wind, gust, windDirDeg, temp, precip, rx, dirOverride){
-  const dirs=dirOverride&&dirOverride.length>0?dirOverride:rx.dirs;
-  const dir=degToDir(windDirDeg);
   const M=1.15; // marginal threshold = within 15%
   let fail=false, marginal=false;
 
@@ -2083,8 +2184,10 @@ function evalHour(rh, wind, gust, windDirDeg, temp, precip, rx, dirOverride){
   chk(temp,rx.tempMin,null);
   chk(precip,null,rx.precipMax);
 
-  // Wind direction
-  if(dirs.length>0&&!dirs.includes(dir)) fail=true;
+  // Wind direction on the sliding scale: excluded → out, mitigated or
+  // borderline → marginal (see windGradeDeg)
+  const wg=windGradeDeg(windDirDeg, wind, dirOverride&&dirOverride.length ? {dirs:dirOverride} : rx);
+  if(wg==='E') fail=true; else if(wg==='M') marginal=true;
 
   if(fail) return 'out';
   if(marginal) return 'marginal';
@@ -2111,7 +2214,7 @@ function buildHourlyBar(wx, rx, dirOverride){
   for(let h=0;h<24;h++){
     const idx=idxMap[h];
     if(idx==null){cells.push('nodata');continue;}
-    cells.push(evalHour(RH[idx],W[idx],G?.[idx]??null,WD[idx],T[idx],P[idx],rx,dirOverride));
+    cells.push(evalHour(RH[idx],W[idx],G?.[idx]??null,smoothedDirAt(WD,W,idx),T[idx],P[idx],rx,dirOverride));
   }
   return cells;
 }
@@ -2232,7 +2335,8 @@ function evalFDay(daily,fi,rx,dirOverride){
   const M=1.15;
   function c(v,lo,hi2){if(lo!=null){if(v<lo)fail=true;else if(v<lo*M)marg=true;}if(hi2!=null){if(v>hi2)fail=true;else if(v>hi2/M)marg=true;}}
   c(rh,rx.rhMin,rx.rhMax);c(wind,rx.windMin,rx.windMax);c(hi,rx.tempMin,null);c(precip,null,rx.precipMax);
-  if(dirs.length>0&&!dirs.includes(wdir))fail=true;
+  const wg=windGradeDeg(daily.wind_direction_10m_dominant[fi], wind, dirOverride&&dirOverride.length ? {dirs:dirOverride} : rx);
+  if(wg==='E')fail=true; else if(wg==='M')marg=true;
   return fail?'out':marg?'marginal':'in';
 }
 
@@ -2246,7 +2350,7 @@ function buildRxSummary(unit){
     if(rx.windMin!=null||rx.windMax!=null) parts.push(`Wind ${rx.windMin??'—'}–${rx.windMax??'—'} mph`);
     if(rx.tempMin!=null) parts.push(`Temp >${rx.tempMin}°F`);
     if(rx.precipMax!=null) parts.push(`Precip <${rx.precipMax}%`);
-    if(rx.dirs&&rx.dirs.length) parts.push(rx.dirs.join(' '));
+    if(rx.dirs&&rx.dirs.length) parts.push('Wind '+windDirThresh(rx));
   }
   if(!parts.length&&!snowOk) return '<span style="color:var(--muted2);font-size:10px">Using global prescription</span>';
   let html=parts.map(p=>`<span class="uc-rx-pill">${p}</span>`).join('');
@@ -2958,7 +3062,8 @@ const RX_DEFAULTS={rhMin:25,rhMax:55,windMin:5,windMax:15,tempMin:32,precipMax:1
 function isGlobalModified(){
   const g=getRx();
   const defaultDirs=['N','NE','S','SW','W','NW'];
-  const activeDirs=[...document.querySelectorAll('#rxDirRow .dir-chip.on')].map(el=>el.dataset.d);
+  const activeDirs=g.dirs;
+  if((g.dirsM||[]).length) return true;
   if(g.rhMin!==RX_DEFAULTS.rhMin||g.rhMax!==RX_DEFAULTS.rhMax) return true;
   if(g.windMin!==RX_DEFAULTS.windMin||g.windMax!==RX_DEFAULTS.windMax) return true;
   if(g.tempMin!==RX_DEFAULTS.tempMin||g.precipMax!==RX_DEFAULTS.precipMax) return true;
@@ -2979,7 +3084,7 @@ const GRX_KEY = 'bw_globalrx_v1';
 
 function saveGlobalRx(){
   try{
-    const dirs = [...document.querySelectorAll('#rxDirRow .dir-chip.on')].map(el=>el.dataset.d);
+    const {dirs, dirsM} = getRx();
     const data = {
       rhMin:    document.getElementById('rxRhMin').value,
       rhMax:    document.getElementById('rxRhMax').value,
@@ -2993,7 +3098,7 @@ function saveGlobalRx(){
       fwiMax:   document.getElementById('rxFwiMax').value,
       gustMax:  document.getElementById('rxGustMax').value,
       kbdiMax:  document.getElementById('rxKbdiMax').value,
-      dirs,
+      dirs, dirsM,
     };
     localStorage.setItem(GRX_KEY, JSON.stringify(data));
     // Brief "Saved" feedback on button
@@ -3018,11 +3123,7 @@ function loadGlobalRx(){
     if(saved.fwiMax   != null) document.getElementById('rxFwiMax').value    = saved.fwiMax;
     if(saved.gustMax  != null) document.getElementById('rxGustMax').value   = saved.gustMax;
     if(saved.kbdiMax  != null) document.getElementById('rxKbdiMax').value   = saved.kbdiMax;
-    if(saved.dirs){
-      document.querySelectorAll('#rxDirRow .dir-chip').forEach(el=>{
-        el.classList.toggle('on', saved.dirs.includes(el.dataset.d));
-      });
-    }
+    if(saved.dirs) setDirChips('#rxDirRow', saved.dirs, saved.dirsM);
   }catch(e){}
 }
 
@@ -3085,7 +3186,7 @@ function selectForecastDay(unitIdx, fi){
     const tStr=dayDate+'T'+(h<10?'0'+h:h)+':00';
     const idx=times.indexOf(tStr);
     if(idx<0){cells.push('nodata');hourValues.push(null);continue;}
-    cells.push(evalHour(RH[idx],W[idx],G?.[idx]??null,WD[idx],T[idx],P[idx],rx,null));
+    cells.push(evalHour(RH[idx],W[idx],G?.[idx]??null,smoothedDirAt(WD,W,idx),T[idx],P[idx],rx,null));
     hourValues.push({rh:RH[idx],wind:W[idx],wdir:WD[idx],temp:T[idx],precip:P[idx]});
   }
 
@@ -3129,8 +3230,6 @@ function selectForecastDay(unitIdx, fi){
     if(noonVal){
       const{rh,wind,wdir,temp,precip}=noonVal;
       const dir=degToDir(wdir);
-      const rxDirs=rx.dirs||[];
-      const dirOk=rxDirs.length===0||rxDirs.includes(dir);
       const fv=evalHour(rh,wind,null,wdir,temp,precip,rx,null);
       const blhN=wx.hourly.boundary_layer_height?.[idx]||0;
       const w80N=wx.hourly.wind_speed_80m?.[idx]||wind;
@@ -3147,7 +3246,7 @@ function selectForecastDay(unitIdx, fi){
         {label:'RH',        value:Math.round(rh)+'%',           thresh:rx.rhMin+'–'+rx.rhMax+'%',        status:condStatusFor(rh,rx.rhMin,rx.rhMax)},
         {label:'Wind',      value:Math.round(wind)+' mph',       thresh:rx.windMin+'–'+rx.windMax+' mph', status:condStatusFor(wind,rx.windMin,rx.windMax)},
         {label:'Gust',      value:gustN!=null?Math.round(gustN)+' mph':'—', thresh:rx.gustMax?'<'+rx.gustMax+' mph':'no limit', status:gustStatus},
-        {label:'Dir',       value:dir,                           thresh:rxDirs.length?rxDirs.join(' ')+'✓':'any', status:dirOk?'good':'bad'},
+        {label:'Dir',       value:dir,                           thresh:windDirCellText(wdir,wind,rx), status:windDirStatus(wdir,wind,rx)},
         {label:'Temp',      value:Math.round(temp)+'°F',         thresh:'>'+rx.tempMin+'°F',              status:condStatusFor(temp,rx.tempMin,null)},
         {label:'Precip',    value:precip+'%',                    thresh:'<'+rx.precipMax+'%',             status:condStatusFor(precip,null,rx.precipMax)},
         {label:'Vent',      value:viN.label,                     thresh:'VI '+viN.vi+' (MI)',  status:viN.cls==='vi-good'?'good':viN.cls==='vi-marginal'?'warn':'bad'},
@@ -4136,7 +4235,7 @@ function renderSimWindow5d(dayOffset){
       const tStr = dateStr + 'T' + (h < 10 ? '0' + h : h) + ':00';
       const idx  = times.indexOf(tStr);
       if(idx < 0){ cells.push('nodata'); continue; }
-      cells.push(evalHour(RH[idx], W[idx], G?.[idx]??null, WD[idx], T[idx], P[idx], rx, null));
+      cells.push(evalHour(RH[idx], W[idx], G?.[idx]??null, smoothedDirAt(WD, W, idx), T[idx], P[idx], rx, null));
     }
     return cells;
   }
@@ -10386,8 +10485,6 @@ function refreshUnitRx(idx){
   if(cg){
     const dir = degToDir(cur.wind_direction_10m);
     const rxActive = rx;
-    const rxDirs = rxActive.dirs;
-    const dirOk = rxDirs.length === 0 || rxDirs.includes(dir);
 
     // statusFor → condStatusFor (module-level)
 
@@ -10430,7 +10527,7 @@ function refreshUnitRx(idx){
       {label:'RH',         value:Math.round(cur.relative_humidity_2m)+'%',    thresh:rxActive.rhMin+'–'+rxActive.rhMax+'%',     status:condStatusFor(cur.relative_humidity_2m, rxActive.rhMin, rxActive.rhMax)},
       {label:'Wind',       value:Math.round(cur.wind_speed_10m)+' mph',        thresh:rxActive.windMin+'–'+rxActive.windMax+' mph', status:condStatusFor(cur.wind_speed_10m, rxActive.windMin, rxActive.windMax)},
       {label:'Gust',       value:curGust!=null?Math.round(curGust)+' mph':'—', thresh:rxActive.gustMax?'<'+rxActive.gustMax+' mph':'no limit', status:gustStatus},
-      {label:'Dir',        value:dir,                                           thresh:rxDirs.length ? rxDirs.join(' ')+'✓' : 'any',  status:dirOk?'good':'bad'},
+      {label:'Dir',        value:dir,                                           thresh:windDirCellText(cur.wind_direction_10m,cur.wind_speed_10m,rxActive),  status:windDirStatus(cur.wind_direction_10m,cur.wind_speed_10m,rxActive)},
       {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',           thresh:'>'+rxActive.tempMin+'°F',                 status:condStatusFor(cur.temperature_2m, rxActive.tempMin, null)},
       {label:'Precip',     value:cur.precipitation_probability+'%',             thresh:'<'+rxActive.precipMax+'%',                status:condStatusFor(cur.precipitation_probability, null, rxActive.precipMax)},
       {label:'Vent',       value:viData.label,                                  thresh:'VI '+viData.vi+' (MI)',status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
@@ -10536,6 +10633,7 @@ function renderUnits(){
           ${unit.acres?`<span class="uc-tag acres">⬛ ${unit.acres} acres</span>`:''}
           ${unit.lastBurn?`<span class="uc-tag" title="Last recorded burn">🔥 last burn ${formatDate(unit.lastBurn)}<span style="color:var(--muted2);margin-left:5px;font-size:11px">(${burnAge(unit.lastBurn)})</span></span>`:'<span class="uc-tag" style="color:var(--out)">⚠ no burn record</span>'}
           ${unit.habitat?`<span class="uc-tag" style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(unit.habitat)}</span>`:''}
+          ${unit.info?`<span class="uc-tag" title="${escHtml([unit.info.terrain&&'Terrain: '+unit.info.terrain, unit.info.breaks&&'Breaks: '+unit.info.breaks, unit.info.equipment&&'Equipment: '+unit.info.equipment, unit.info.county&&unit.info.county.trim()+' County'+(unit.info.township?', '+unit.info.township.trim()+' Twp':''), unit.info.planSubmitted&&'Burn plan submitted: '+unit.info.planSubmitted].filter(Boolean).join('\n'))}">${escHtml([unit.info.partner, unit.info.complexity&&unit.info.complexity+' complexity', unit.info.crew&&'crew '+unit.info.crew].filter(Boolean).join(' · '))}</span>`:''}
           <span id="snowTag${i}" style="flex-basis:100%;display:flex;flex-direction:column;gap:3px;"></span>
         </div>
         <div class="uc-rx-summary" id="rxsum${i}">${buildRxSummary(unit)}</div>
@@ -10713,8 +10811,6 @@ function renderUnits(){
       if(cg){
         const dir=degToDir(cur.wind_direction_10m);
         const rxActive=rx;
-        const rxDirs=rxActive.dirs;
-        const dirOk=rxDirs.length===0||rxDirs.includes(dir);
 
         // Current-hour index for hourly lookups
         const curHidx=wxNowIdx(wx);
@@ -10752,7 +10848,7 @@ function renderUnits(){
           {label:'RH',         value:Math.round(cur.relative_humidity_2m)+'%',    thresh:rxActive.rhMin+'–'+rxActive.rhMax+'%',       status:condStatusFor(cur.relative_humidity_2m,rxActive.rhMin,rxActive.rhMax)},
           {label:'Wind',       value:Math.round(cur.wind_speed_10m)+' mph',        thresh:rxActive.windMin+'–'+rxActive.windMax+' mph', status:condStatusFor(cur.wind_speed_10m,rxActive.windMin,rxActive.windMax)},
           {label:'Gust',       value:curGust!=null?Math.round(curGust)+' mph':'—', thresh:rxActive.gustMax?'<'+rxActive.gustMax+' mph':'no limit', status:gustStatus},
-          {label:'Dir',        value:dir, thresh:rxDirs.length?rxDirs.join(' ')+'✓':'any', status:dirOk?'good':'bad'},
+          {label:'Dir',        value:dir, thresh:windDirCellText(cur.wind_direction_10m,cur.wind_speed_10m,rxActive), status:windDirStatus(cur.wind_direction_10m,cur.wind_speed_10m,rxActive)},
           {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',          thresh:'>'+rxActive.tempMin+'°F',                   status:condStatusFor(cur.temperature_2m,rxActive.tempMin,null)},
           {label:'Precip',     value:cur.precipitation_probability+'%',            thresh:'<'+rxActive.precipMax+'%',                  status:condStatusFor(cur.precipitation_probability,null,rxActive.precipMax)},
           {label:'Vent',       value:viData.label, thresh:'VI '+viData.vi+' (MI)', status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
@@ -10872,7 +10968,7 @@ function openModal(idx=-1){
   const geocodeSt=document.getElementById('geocodeStatus'); if(geocodeSt) geocodeSt.textContent='';
   switchModalTab('single');
   document.getElementById('fLastBurn').value='';
-  document.querySelectorAll('#unitDirRow .dir-chip').forEach(el=>el.classList.remove('on'));
+  document.querySelectorAll('#unitDirRow .dir-chip').forEach(el=>el.classList.remove('on','mit'));
   const _snowCbClear=document.getElementById('uBurnOkWithSnow');if(_snowCbClear)_snowCbClear.checked=false;
 
   if(idx>=0){
@@ -10895,7 +10991,7 @@ function openModal(idx=-1){
     const urx=u.rx||{};
     const rxFm = RX_FIELD_MAP;
     Object.entries(rxFm).forEach(([id,k])=>{const el=document.getElementById(id);if(el)el.value=urx[k]!=null?urx[k]:'';});
-    (urx.dirs||[]).forEach(d=>{const el=document.querySelector(`#unitDirRow .dir-chip[data-d="${d}"]`);if(el)el.classList.add('on');});
+    setDirChips('#unitDirRow', urx.dirs, urx.dirsM);
     // legacy dirOverride compat
     if(!urx.dirs||!urx.dirs.length)(u.dirOverride||[]).forEach(d=>{const el=document.querySelector(`#unitDirRow .dir-chip[data-d="${d}"]`);if(el)el.classList.add('on');});
     const _snowCb=document.getElementById('uBurnOkWithSnow');if(_snowCb)_snowCb.checked=!!u.burnOkWithSnow;
@@ -10984,15 +11080,15 @@ function downloadCsvTemplate(){
   const cols = [
     'name','address_or_zip','lat','lon','acres','last_burn_date','habitat',
     'rh_min','rh_max','wind_min','wind_max','temp_min','precip_max',
-    'ffmc_max','isi_max','bui_max','fwi_max','wind_dirs'
+    'ffmc_max','isi_max','bui_max','fwi_max','wind_dirs','wind_dirs_mitigated'
   ];
   const example1 = [
     'Karner Blue Nature Sanctuary', '', '43.4297', '-85.7425', '95', '2024-10-05',
-    'Oak-pine barrens', '30', '50', '5', '12', '40', '10', '', '', '', '', 'SW W NW'
+    'Oak-pine barrens', '30', '50', '5', '12', '40', '10', '', '', '', '', 'SW W NW', 'N'
   ];
   const example2 = [
     'My Second Unit', 'Muskegon County MI 49445', '', '', '80', '',
-    'Prairie / savanna', '', '', '', '', '', '', '', '', '', '', ''
+    'Prairie / savanna', '', '', '', '', '', '', '', '', '', '', '', ''
   ];
 
   // CSV-encode a single field (quotes around fields containing commas/quotes)
@@ -11016,17 +11112,83 @@ function downloadCsvTemplate(){
 // Holds parsed (and post-geocode) rows ready for import
 let csvParsedRows = [];
 
-// Simple CSV line splitter that handles quoted fields with commas inside
-function splitCsvLine(line){
-  const fields = []; let cur = ''; let inQ = false;
-  for(let i = 0; i < line.length; i++){
-    const ch = line[i];
-    if(ch === '"'){ inQ = !inQ; }
-    else if(ch === ',' && !inQ){ fields.push(cur.trim()); cur = ''; }
-    else { cur += ch; }
+// parseCsvText — full CSV parse: quoted fields, "" escapes, and line breaks
+// inside quotes (spreadsheet exports have all three). Returns rows of cells.
+function parseCsvText(text){
+  const rows = []; let row = [], cur = '', inQ = false;
+  text = String(text || '').replace(/^\uFEFF/, '');
+  for(let i = 0; i < text.length; i++){
+    const ch = text[i];
+    if(inQ){
+      if(ch === '"'){ if(text[i+1] === '"'){ cur += '"'; i++; } else inQ = false; }
+      else cur += ch;
+    } else if(ch === '"') inQ = true;
+    else if(ch === ','){ row.push(cur.trim()); cur = ''; }
+    else if(ch === '\n' || ch === '\r'){
+      if(ch === '\r' && text[i+1] === '\n') i++;
+      row.push(cur.trim()); rows.push(row); row = []; cur = '';
+    } else cur += ch;
   }
-  fields.push(cur.trim());
-  return fields;
+  if(cur !== '' || row.length){ row.push(cur.trim()); rows.push(row); }
+  return rows.filter(r => r.some(c => c !== ''));
+}
+
+// parseLatLon("43.7616, -85.7597") → {lat, lon} or null
+function parseLatLon(s){
+  const m = String(s || '').match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/);
+  if(!m) return null;
+  const lat = +m[1], lon = +m[2];
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? {lat, lon} : null;
+}
+
+// ═══ PLANNING-SHEET CONVERTER ══════════════════════════════════════════════
+// planningRowsToUnits(rows) — converts a burn-unit list laid out like the
+// Burn Week planning workbook ("BURN UNIT NAME", "COORDINATES" as "lat, lon",
+// wind directions N…NW graded P/M/E under a "WIND DIRECTION" header) into
+// BurnWindow import rows. Columns are found by header text, not position, so
+// added or reordered columns still work. Returns null if the rows don't have
+// a "BURN UNIT NAME" header. The organisers' extra fields (partner,
+// complexity, crew, equipment, fuels, terrain, breaks, county, township,
+// burn-plan status) are kept on unit.info for display.
+function planningRowsToUnits(rows){
+  const norm = s => String(s ?? '').trim();
+  const hIdx = rows.findIndex(r => r.some(c => /burn\s*unit\s*name/i.test(norm(c))));
+  if(hIdx < 0) return null;
+  const H = rows[hIdx].map(c => norm(c).toLowerCase());
+  const col = re => H.findIndex(h => re.test(h));
+  const C = { plan:col(/burn plan/), partner:col(/^partner/), name:col(/burn\s*unit\s*name/),
+    acres:col(/^acres$/), acresBurned:col(/acres burned/), complexity:col(/complexity/), crew:col(/crew/),
+    equipment:col(/equipment/), fuels:col(/^fuels?$/), terrain:col(/terrain/), breaks:col(/burn break/),
+    address:col(/^address/), coords:col(/coordinates/), county:col(/^county/), township:col(/^township/),
+    lat:col(/^lat(itude)?$/), lon:col(/^(lon|long|longitude)$/) };
+  // Direction columns: cells reading exactly N…NW in the row under the header
+  // (two-row header) or in the header row itself
+  const sub = rows[hIdx + 1] || [];
+  const subHasDirs = sub.some(c => DIRS.includes(norm(c).toUpperCase()));
+  const dirCol = {};
+  for(const r of [subHasDirs ? sub : [], rows[hIdx]])
+    r.forEach((c, i) => { const d = norm(c).toUpperCase(); if(DIRS.includes(d) && dirCol[d] == null) dirCol[d] = i; });
+  const out = [];
+  for(let i = hIdx + (subHasDirs ? 2 : 1); i < rows.length; i++){
+    const r = rows[i], g = k => C[k] >= 0 ? norm(r[C[k]]) : '';
+    const name = g('name'); if(!name) continue;
+    const ll = parseLatLon(g('coords')) || (g('lat') && g('lon') ? parseLatLon(g('lat') + ',' + g('lon')) : null);
+    const addr = g('address');
+    const grades = {}; DIRS.forEach(d => { if(dirCol[d] != null) grades[d] = norm(r[dirCol[d]]); });
+    const w = windGradesToRx(grades);
+    const info = { partner:g('partner'), complexity:g('complexity'), crew:g('crew'), equipment:g('equipment'),
+      fuels:g('fuels'), terrain:g('terrain'), breaks:g('breaks'), county:g('county'), township:g('township'),
+      planSubmitted:g('plan'), acresBurned:g('acresBurned') };
+    Object.keys(info).forEach(k => { if(!info[k]) delete info[k]; });
+    let status = 'ok', statusNote = '';
+    if(!ll){ if(addr){ status = 'warn'; statusNote = 'needs geocode'; } else { status = 'err'; statusNote = 'no location'; } }
+    out.push({ name, addr, lat: ll ? ll.lat : null, lon: ll ? ll.lon : null,
+      acres: parseFloat(g('acres')) || null, lastBurn: null, habitat: info.fuels || '',
+      rx: w ? { dirs: w.dirs, dirsM: w.dirsM } : null,
+      info: Object.keys(info).length ? info : null,
+      status, statusNote, geocoded: false });
+  }
+  return out;
 }
 
 function parseCsvFile(input){
@@ -11035,20 +11197,29 @@ function parseCsvFile(input){
   const reader = new FileReader();
   reader.onload = e => {
     const text = e.target.result;
-    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    const lines = parseCsvText(text);   // rows of cells
     if(lines.length < 2){ alert('CSV must have at least a header row and one data row.'); return; }
+
+    // Planning-sheet layout (BURN UNIT NAME, COORDINATES, P/M/E wind grades)?
+    const planning = planningRowsToUnits(lines);
+    if(planning){
+      csvParsedRows = planning;
+      renderCsvPreview();
+      refreshImportBtn();
+      return;
+    }
 
     // Expected columns (case-insensitive, spaces→underscores)
     const COLS = ['name','address_or_zip','lat','lon','acres','last_burn_date','habitat',
       'rh_min','rh_max','wind_min','wind_max','temp_min','precip_max',
-      'ffmc_max','isi_max','bui_max','fwi_max','wind_dirs'];
+      'ffmc_max','isi_max','bui_max','fwi_max','wind_dirs','wind_dirs_mitigated'];
 
-    const headers = splitCsvLine(lines[0]).map(h => h.toLowerCase().replace(/\s+/g,'_'));
+    const headers = lines[0].map(h => h.toLowerCase().replace(/\s+/g,'_'));
     const colIdx  = {};
     COLS.forEach(c => { colIdx[c] = headers.indexOf(c); });
 
     if(colIdx['name'] < 0){
-      alert('CSV must have a "name" column. Please use the template.');
+      alert('CSV must have a "name" column (or a "BURN UNIT NAME" column, planning-sheet style). Please use the template.');
       return;
     }
 
@@ -11056,7 +11227,7 @@ function parseCsvFile(input){
 
     csvParsedRows = [];
     for(let i = 1; i < lines.length; i++){
-      const row = splitCsvLine(lines[i]);
+      const row = lines[i];
       const name = g(row,'name');
       if(!name) continue; // skip blank rows
 
@@ -11084,7 +11255,8 @@ function parseCsvFile(input){
 
       // Wind directions — space or slash separated
       const dirs = g(row,'wind_dirs').split(/[\s,/]+/).map(d=>d.toUpperCase()).filter(d=>DIRS.includes(d));
-      if(dirs.length) rx.dirs = dirs;
+      const dirsM = g(row,'wind_dirs_mitigated').split(/[\s,/]+/).map(d=>d.toUpperCase()).filter(d=>DIRS.includes(d));
+      if(dirs.length || dirsM.length){ rx.dirs = [...new Set([...dirs, ...dirsM])]; if(dirsM.length) rx.dirsM = dirsM; }
 
       csvParsedRows.push({
         name, addr, lat, lon,
@@ -11125,8 +11297,8 @@ function renderCsvPreview(){
     const rowCls = 'csv-row-' + r.status;
     return '<tr class="' + rowCls + '">'
       + '<td>' + (i+1) + '</td>'
-      + '<td>' + r.name + '</td>'
-      + '<td>' + latLon + '</td>'
+      + '<td>' + escHtml(r.name) + '</td>'
+      + '<td>' + escHtml(latLon) + '</td>'
       + '<td>' + (r.acres||'—') + '</td>'
       + '<td>' + (r.lastBurn||'—') + '</td>'
       + '<td>' + (r.statusNote || (r.geocoded ? '📍 geocoded' : '✓')) + '</td>'
@@ -11195,6 +11367,7 @@ function confirmCsvImport(){
       name: r.name, lat: r.lat, lon: r.lon,
       acres: r.acres, lastBurn: r.lastBurn, habitat: r.habitat,
       rx: r.rx, dirOverride: null,
+      ...(r.info ? { info: r.info } : {}),
     });
   });
   localStorage.setItem('bw_units', JSON.stringify(units));
@@ -11219,10 +11392,12 @@ function saveUnit(){
   const rxFm = RX_FIELD_MAP;
   const unitRx={};
   Object.entries(rxFm).forEach(([id,k])=>{const v=document.getElementById(id)?.value;if(v!==''&&v!=null)unitRx[k]=parseFloat(v);});
-  const unitDirs=[...document.querySelectorAll('#unitDirRow .dir-chip.on')].map(el=>el.dataset.d);
-  if(unitDirs.length) unitRx.dirs=unitDirs;
+  const unitDirs=[...document.querySelectorAll('#unitDirRow .dir-chip.on, #unitDirRow .dir-chip.mit')].map(el=>el.dataset.d);
+  const unitDirsM=[...document.querySelectorAll('#unitDirRow .dir-chip.mit')].map(el=>el.dataset.d);
+  if(unitDirs.length){ unitRx.dirs=unitDirs; if(unitDirsM.length) unitRx.dirsM=unitDirsM; }
   const burnOkWithSnow=document.getElementById('uBurnOkWithSnow')?.checked||false;
   const u={name,lat,lon,acres,lastBurn,habitat,fuelType,slope,curing,burnOkWithSnow:burnOkWithSnow||undefined,rx:Object.keys(unitRx).length?unitRx:null,dirOverride:null};
+  if(editIdx>=0&&units[editIdx]?.info) u.info=units[editIdx].info; // keep planning-sheet fields
 
   // Detect whether lat/lon changed — if so we need a full re-render with new
   // weather fetch; if only prescription fields changed, use the fast rx-only path

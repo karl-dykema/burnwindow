@@ -164,6 +164,73 @@ console.log('\nVentilation Index (2026 Lower Michigan Fire Weather AOP, Appendix
 }
 
 // ─────────────────────────────────────────────────────────────────────────
+console.log('\nWind direction grades (Preferred / Mitigated / Excluded) + sliding scale');
+{
+  const B = load(['DIRS', 'degToDir', 'WIND_NONE', 'windGrade', 'WIND_RIM_DEG', 'WIND_LIGHT_MPH', 'windGradeDeg',
+    'smoothedDirAt', 'windDirCellText', 'windDirStatus', 'windDirThresh', 'windGradesToRx', 'evalHour']);
+  // Upriver - North Forest, from the planning sheet: N P, NE P, E P, SE M, S E, SW M, W M, NW P
+  const w = B.windGradesToRx({ N:'P', NE:'P', E:'P', SE:'M', S:'E', SW:'M', W:'M', NW:'P' });
+  check('P/M/E grades → dirs (P+M) and dirsM (M)',
+    w.dirs.join() === 'N,NE,E,SE,SW,W,NW' && w.dirsM.join() === 'SE,SW,W', JSON.stringify(w));
+  check('no grades at all → null (inherit default)', B.windGradesToRx({ N:'', NE:'' }) === null);
+  check('every direction excluded → nothing acceptable (not "any")',
+    B.windGrade('S', B.windGradesToRx({ N:'E',NE:'E',E:'E',SE:'E',S:'E',SW:'E',W:'E',NW:'E' })) === 'E');
+  const rx = { rhMin: 25, rhMax: 55, windMin: 5, windMax: 15, tempMin: 32, precipMax: 10, ...w };
+  const ok = (deg, mph = 10) => B.evalHour(40, mph, null, deg, 60, 0, rx, null);
+  check('preferred direction (N, 0°) → in', ok(0) === 'in', ok(0));
+  check('mitigated direction (SW, 225°) → marginal', ok(225) === 'marginal', ok(225));
+  check('excluded direction, dead centre (S, 180°) → out', ok(180) === 'out', ok(180));
+  check(`excluded but within ${10}° of an acceptable sector (S at 200°) → marginal, not out`, ok(200) === 'marginal', ok(200));
+  check('excluded direction in light wind (S at 180°, 3 mph) → marginal',
+    B.windGradeDeg(180, 3, rx) === 'M', B.windGradeDeg(180, 3, rx));
+  check('Dir cell status: excluded → bad, mitigated → warn, preferred → good',
+    B.windDirStatus(180, 10, rx) === 'bad' && B.windDirStatus(225, 10, rx) === 'warn' && B.windDirStatus(0, 10, rx) === 'good');
+  check('Dir cell label: preferred / mitigated / near edge / light wind / excluded',
+    B.windDirCellText(0, 10, rx) === 'preferred' && B.windDirCellText(225, 10, rx) === 'mitigated' &&
+    B.windDirCellText(200, 10, rx) === 'near edge' && B.windDirCellText(180, 3, rx) === 'light wind' &&
+    B.windDirCellText(180, 10, rx) === 'excluded', [0, 225, 200, 180].map(d => B.windDirCellText(d, 10, rx)).join(','));
+  check('threshold text lists preferred and mitigated', B.windDirThresh(rx) === 'N NE E NW ✓ · SE SW W M', B.windDirThresh(rx));
+  check('old saved units without dirsM behave as before (listed → in, not listed → out)',
+    B.evalHour(40, 10, null, 270, 60, 0, { ...rx, dirs: ['W'], dirsM: undefined }, null) === 'in' &&
+    B.evalHour(40, 10, null, 90, 60, 0, { ...rx, dirs: ['W'], dirsM: undefined }, null) === 'out');
+  // 3-hour smoothing: one jittery hour inside a steady SW flow
+  const WD = [225, 225, 160, 225, 225], W = [10, 10, 4, 10, 10];
+  const sm = B.smoothedDirAt(WD, W, 2);
+  check('3-hour averaged direction smooths a one-hour blip (160° among 225° → ~215°)', sm > 205 && sm < 225, sm.toFixed(1));
+  const across = B.smoothedDirAt([350, 10, 350], [10, 10, 10], 1);
+  check('averaging works across north (350°/10°/350° → ~357°, not 237°)', across > 350 || across < 5, across.toFixed(1));
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+console.log('\nPlanning-sheet converter (Burn Week workbook layout)');
+{
+  const B = load(['DIRS', 'WIND_NONE', 'windGradesToRx', 'parseCsvText', 'parseLatLon', 'planningRowsToUnits']);
+  // Exported exactly as Sheets/Excel write the "Burn Unit Descriptions (NEW)" tab
+  const csv = [
+    'Burn Plan Submittied? (Y/N),PARTNER,BURN UNIT NAME,ACRES,ACRES BURNED,Complexity Rating,Crew Size,Equipment Needed,FUELS,TERRAIN,BURN BREAK TYPES,"WIND DIRECTION - Preferred (P), Mitigated (M), Excluded (E)",,,,,,,,ADDRESS,COORDINATES,COUNTY,TOWNSHIP ',
+    ',,,,,,,,,,,N,NE,E,SE,S,SW,W,NW,,,,',
+    'N,OCPR,Robinson Forest - East Units,26.5,,,8-12,"Hand tools, water backpacks, 2 ATV/UTV",Oak / Maple Leaf Litter,Flat,Roads + foot trails,,,,,,,,,,,,',
+    'N,LCWM,Upriver - North Forest,17,,Moderate,8 - 12,"Hand tools, water backpacks, 2 ATV/UTV or engine",Oak leaf litter,Mostly flat,"wetland edge, mowed trails",P,P,P,M,E,M,M,P,"13113 N Walnut Ave, Bitely, MI","43.7998, -85.7683",Newaygo ,Home',
+    'N,MNA,Dolan - Prairie/Savana Restoration,17,,Low,8-12,"Hand tools, water packs, 2 ATV/UTV","Primarily mxed grasses,\nsome leaf litter",Gently rolling in parts,Mowed and leaf blown,M,E,E,E,E,P,P,P,"10350 Baker Ave SE, Alto, MI 49302",,Kent,Bowne',
+  ].join('\r\n');
+  const rows = B.parseCsvText(csv);
+  check('CSV parser keeps quoted commas and a line break inside a cell', rows.length === 5 && rows[4][8] === 'Primarily mxed grasses,\nsome leaf litter', rows.length);
+  const u = B.planningRowsToUnits(rows);
+  check('three units found under the two-row header', u && u.length === 3, u && u.length);
+  const up = u[1];
+  check('Upriver: "43.7998, -85.7683" split into lat/lon', up.lat === 43.7998 && up.lon === -85.7683 && up.status === 'ok', JSON.stringify([up.lat, up.lon, up.status]));
+  check('Upriver: wind grades carried into the prescription',
+    up.rx.dirs.join() === 'N,NE,E,SE,SW,W,NW' && up.rx.dirsM.join() === 'SE,SW,W', JSON.stringify(up.rx));
+  check('Upriver: planning fields kept (partner, complexity, crew, fuels, terrain, county)',
+    up.info.partner === 'LCWM' && up.info.complexity === 'Moderate' && up.info.crew === '8 - 12' && up.habitat === 'Oak leaf litter' && up.info.terrain === 'Mostly flat' && up.info.county === 'Newaygo', JSON.stringify(up.info));
+  check('Robinson Forest: no coordinates or address → flagged "no location", no wind rule (inherits default)',
+    u[0].status === 'err' && u[0].rx === null && u[0].acres === 26.5, JSON.stringify([u[0].status, u[0].rx]));
+  check('Dolan: address only → queued for geocoding', u[2].status === 'warn' && u[2].addr.startsWith('10350 Baker'), u[2].status);
+  check('a normal BurnWindow CSV is not mistaken for the planning layout',
+    B.planningRowsToUnits(B.parseCsvText('name,lat,lon\nA,43,-85')) === null);
+}
+
+// ─────────────────────────────────────────────────────────────────────────
 console.log('\nFBP fire behaviour vs cffdrs (flat ground; FMC 85, curing 80, PC 50)');
 {
   const B = load(['FBP_FUELS', 'computeSFC', 'computeFBP', 'rosClass', 'hfiClass']);

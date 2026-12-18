@@ -10,7 +10,8 @@ BurnWindow is an open-source, browser-based go/no-go decision support tool for p
 ## Features
 
 - **Multi-unit management** — track multiple burn units with name, coordinates, acreage, and last burn date
-- **Per-unit burn prescriptions** — RH, wind speed/direction, temperature, precip probability, gust limits, FWI component maxima
+- **Per-unit burn prescriptions** — RH, wind speed, temperature, precip probability, gust limits, FWI component maxima
+- **Graded wind directions** — each of the 8 directions is Preferred, Mitigated (reads MARGINAL) or Excluded; tap a direction chip to cycle. A sliding scale keeps compass-point granularity from forcing a hard OUT: wind within 10° of an acceptable direction, or under 5 mph, reads MARGINAL, and the hourly bar uses a 3-hour averaged direction
 - **Hourly 24-cell burn window** — in / marginal / out status for every hour of the day
 - **Canadian FWI System** — FFMC, DMC, DC, ISI, BUI, FWI computed from a 92-day historical weather chain (Van Wagner 1987) using each day's 1 PM (noon standard time) observation and noon-to-noon rainfall; checked against the Canadian Forest Service's `cffdrs` reference package by automated tests (`tests/`)
 - **CFFDRS FBP System** — fuel-type-based fire behavior prediction: Rate of Spread displayed in m/min, ft/s, and ch/hr with pace context (Walking pace → Jogging → Running → ⚠ Evacuate); Head Fire Intensity in kW/m and BTU/ft/s with suppression context (Manual attack → Direct attack → Indirect attack → Aerial only → ⚠ Uncontrollable); Crown Fraction Burned; fire type (surface / intermittent / active crown)
@@ -23,7 +24,7 @@ BurnWindow is an open-source, browser-based go/no-go decision support tool for p
 - **5-day forecast** — clickable forecast strip updates all FWI and FBP outputs for each forecast day
 - **5-day all-units window** — collapsible panel showing simultaneous prescription windows across all units for the full week; day-selector strip with colored status dots and hour counts; click any day to view hourly stacked bars and the intersection row
 - **Go/No-Go modal** — structured decision checklist with burn log
-- **CSV import/export** — bulk unit management
+- **CSV import/export** — bulk unit management. Import also reads a planning-sheet layout as-is ("BURN UNIT NAME", "COORDINATES" as `lat, lon`, wind directions graded P/M/E under a two-row header), keeping partner, complexity, crew, fuels, terrain and burn breaks on the card
 - **State resource links** — quick access to state forestry, DNR, and fire permitting contacts
 - **Field view** — mobile-optimized layout for use on-site
 - **Dark/daylight themes** — readable in full sun or at night
