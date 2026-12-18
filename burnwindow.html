@@ -592,7 +592,7 @@ body::before {
   padding: 4px 10px; border-radius: 2px; border: 1px solid;
   text-transform: uppercase; white-space: nowrap;
 }
-.fwi-low      { background: rgba(80,180,80,.1);  border-color: rgba(80,180,80,.3);  color: #60c060; }
+.fwi-low      { background: rgba(110,180,235,.1); border-color: rgba(110,180,235,.35); color: #7cc0f0; }
 /* Fuel-moisture row: damp/wet fuels read as blue, not "go" green */
 .fm-damp { background: rgba(110,180,235,.1);  border-color: rgba(110,180,235,.35); color: #7cc0f0; }
 .fm-wet  { background: rgba(70,140,230,.14);  border-color: rgba(70,140,230,.5);   color: #5aa0f0; }
@@ -654,7 +654,7 @@ body::before {
   letter-spacing: .8px; padding: 2px 6px; border-radius: 3px;
   text-transform: uppercase; white-space: nowrap;
 }
-.fbp-fire-type.fwi-low      { background: rgba(94,184,94,.15);  color: var(--in); }
+.fbp-fire-type.fwi-low      { background: rgba(110,180,235,.15); color: #7cc0f0; }
 .fbp-fire-type.fwi-vhigh    { background: rgba(220,80,50,.18);  color: #e87c50; }
 .fbp-fire-type.fwi-extreme  { background: rgba(220,50,50,.22);  color: var(--out); }
 .fbp-detail-row {
@@ -836,16 +836,21 @@ body::before {
 
 /* ═══ MAP ════════════════════════════════════════════════════════════════ */
 #bwMap .leaflet-container { background: #1a1509; }
-.event-banner { border:1px solid rgba(212,120,14,.45); border-left:4px solid var(--amber); background:linear-gradient(90deg,rgba(212,120,14,.14),rgba(212,120,14,.02)); border-radius:3px; padding:10px 14px; margin:0 0 14px; }
-.eb-title { font-family:'Oswald',var(--mono),sans-serif; font-size:22px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:var(--amber2); line-height:1.15; }
-.eb-meta { font-family:var(--mono); font-size:12px; color:var(--muted); margin-top:3px; display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; }
-.eb-orgs { display:inline-flex; gap:10px; }
+.event-banner { border:1px solid rgba(212,120,14,.45); border-left:4px solid var(--amber); background:linear-gradient(90deg,rgba(212,120,14,.14),rgba(212,120,14,.02)); border-radius:3px; padding:14px 16px; margin:14px 0 16px; }
+.eb-title { font-family:'Oswald',var(--mono),sans-serif; font-size:30px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:var(--amber2); line-height:1.15; }
+.eb-meta { font-family:var(--mono); font-size:16px; color:var(--text); margin-top:6px; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; }
+.eb-orgs { display:inline-flex; flex-wrap:wrap; gap:6px 14px; }
+.eb-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
+.eb-actions .tbar-btn { font-size:13px; padding:9px 14px; letter-spacing:1px; }
+.eb-ver { margin-left:auto; font-family:var(--mono); font-size:11px; color:var(--muted2); }
+/* Event page: the banner is the only header */
+body.event-mode .topbar, body.event-mode #rxDrawer { display:none !important; }
 .uc-tag.wx-age { cursor:pointer; }
 .uc-tag.wx-age.fresh { color:var(--in); border-color:rgba(94,184,94,.4); }
 .uc-tag.wx-age.aging { color:var(--marginal); border-color:rgba(200,148,32,.5); }
 .uc-tag.wx-age.old   { color:var(--out); border-color:rgba(201,64,48,.5); }
 .uc-tag.burnday-tag  { color:var(--amber2); border-color:var(--amber); font-weight:600; }
-.eb-sync { display:block; font-size:11px; color:var(--muted2); }
+.eb-sync { display:block; font-size:14px; color:var(--muted); }
 .event-footer { max-width:900px; margin:28px auto 40px; padding:14px 16px; border-top:1px solid var(--border2); font-family:var(--mono); font-size:14px; line-height:1.55; color:var(--muted); }
 .event-footer .ef-title { color:var(--amber2); text-transform:uppercase; letter-spacing:1.5px; font-size:13px; margin-bottom:6px; }
 .event-footer p { margin:0 0 8px; }
@@ -879,7 +884,7 @@ body.event-mode .rx-flow { display:block; }
 @media print { .rx-flow { display:none !important; } }
 .eb-org { display:inline-flex; align-items:center; gap:5px; color:var(--text); }
 .eb-org i { width:10px; height:10px; border-radius:50%; display:inline-block; }
-@media (max-width:600px){ .eb-title{font-size:18px} }
+@media (max-width:600px){ .eb-title{font-size:24px} .eb-meta{font-size:15px} .eb-actions .tbar-btn{flex:1 1 auto} .eb-ver{width:100%;text-align:right} }
 .map-legend {
   position: absolute; bottom: 12px; right: 12px; z-index: 800;
   background: rgba(14,12,8,.88); border: 1px solid var(--border2);
@@ -1302,7 +1307,7 @@ body.daylight {
 }
 body.daylight::before { opacity: 0.15; }
 body.daylight .unit-card { box-shadow: 0 2px 8px rgba(0,0,0,.10); }
-body.daylight .fm-damp { color:#2a78b8; border-color:rgba(42,120,184,.45); }
+body.daylight .fm-damp, body.daylight .fwi-low { color:#2a78b8; border-color:rgba(42,120,184,.45); }
 body.daylight .fm-wet  { color:#1a5aa8; border-color:rgba(26,90,168,.55); }
 
 /* ═══ MOBILE / FIELD VIEW ═══════════════════════════════════════════════════
@@ -2031,11 +2036,9 @@ function updateEventStatus(){
   const d=eventSheet();
   if(!d){ el.innerHTML='⚠ units not loaded yet — <a href="#" onclick="syncEventUnits();return false">retry</a>'; return; }
   const un=(d.unlocated||[]);
-  el.innerHTML='📋 '+d.units.length+' units from the planning sheet'
-    +' · sheet last changed '+agoText(Date.parse(d.changedAt))
-    +' · checked '+agoText(d.fetchedAt)+(d.error?' <span style="color:var(--marginal)">(offline — showing saved copy)</span>':'')
-    +' · <a href="#" onclick="syncEventUnits();return false">⟳ refresh</a>'
-    +(un.length?'<div style="color:var(--marginal);margin-top:3px">⚠ No location yet for: '+un.map(escHtml).join(', ')+' — add COORDINATES ("lat, lon") in the planning sheet</div>':'');
+  el.innerHTML='📋 '+d.units.length+' units · sheet updated '+agoText(Date.parse(d.changedAt))
+    +(d.error?' <span style="color:var(--marginal)">(offline, saved copy)</span>':'')
+    +(un.length?'<div style="color:var(--marginal);margin-top:3px">⚠ No location: '+un.map(escHtml).join(', ')+'</div>':'');
 }
 
 // Org colours for the map and cards: event orgs first, then a fixed palette
@@ -2053,11 +2056,18 @@ function applyEventChrome(){
   const sub=document.querySelector('.bw-sub'); if(sub) sub.textContent=EVENT.title;
   const tb=document.querySelector('.topbar'); if(!tb||document.getElementById('eventBanner')) return;
   const b=document.createElement('div'); b.id='eventBanner'; b.className='event-banner';
-  const orgs=Object.entries(EVENT.orgs||{}).map(([id,o])=>`<span class="eb-org"><i style="background:${o.color}"></i>${escHtml(id)}</span>`).join('');
+  const orgs=Object.entries(EVENT.orgs||{}).map(([id,o])=>`<span class="eb-org" title="${escHtml(o.name||id)}"><i style="background:${o.color}"></i>${escHtml(id)}</span>`).join('');
+  const ver=(document.querySelector('.bw-version')?.textContent||'').trim();
   b.innerHTML=`<div class="eb-title">🔥 ${escHtml(EVENT.title)}</div>`
-    +`<div class="eb-meta">${escHtml(EVENT.dates)}${EVENT.base?' · ⌂ '+escHtml(EVENT.base.name.replace(/ — home base$/,''))+' (home base)':''}<span class="eb-orgs">${orgs}</span></div>`
-    +`<div class="eb-meta eb-sync" id="ebSync"></div>`;
+    +`<div class="eb-meta">${escHtml(EVENT.dates)}${EVENT.base?' · ⌂ '+escHtml(EVENT.base.name.replace(/ — home base$/,'')):''}</div>`
+    +`<div class="eb-meta"><span class="eb-orgs">${orgs}</span></div>`
+    +`<div class="eb-meta eb-sync" id="ebSync"></div>`
+    +`<div class="eb-actions" id="ebActions"><span class="eb-ver">BurnWindow ${escHtml(ver)}</span></div>`;
   tb.insertAdjacentElement('afterend',b);
+  // Move the few controls the event page needs into the banner
+  const acts=b.querySelector('#ebActions'), verEl=acts.querySelector('.eb-ver');
+  ['refreshBtn','themeToggleBtn','viewToggleBtn'].forEach(id=>{ const btn=document.getElementById(id); if(btn) acts.insertBefore(btn,verEl); });
+  const rb=document.getElementById('refreshBtn'); if(rb) rb.onclick=()=>{ syncEventUnits(); refreshAll(); };
   document.body.classList.add('event-mode');
   updateEventStatus();
   // Footer: what this shared page is and how fresh its data is
