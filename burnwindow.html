@@ -843,16 +843,37 @@ body::before {
 .uc-tag.wx-age.old   { color:var(--out); border-color:rgba(201,64,48,.5); }
 .uc-tag.burnday-tag  { color:var(--amber2); border-color:var(--amber); font-weight:600; }
 .eb-sync { display:block; font-size:11px; color:var(--muted2); }
-.event-footer { max-width:900px; margin:28px auto 40px; padding:14px 16px; border-top:1px solid var(--border2); font-family:var(--mono); font-size:12px; line-height:1.55; color:var(--muted); }
-.event-footer .ef-title { color:var(--amber2); text-transform:uppercase; letter-spacing:1.5px; font-size:11px; margin-bottom:6px; }
+.event-footer { max-width:900px; margin:28px auto 40px; padding:14px 16px; border-top:1px solid var(--border2); font-family:var(--mono); font-size:14px; line-height:1.55; color:var(--muted); }
+.event-footer .ef-title { color:var(--amber2); text-transform:uppercase; letter-spacing:1.5px; font-size:13px; margin-bottom:6px; }
 .event-footer p { margin:0 0 8px; }
 .event-footer b { color:var(--text); font-weight:600; }
 @media print { .event-footer { display:none; } }
 .eb-sync a { color:var(--amber2); }
 /* Event units come from the planning sheet: no adding/removing on a device */
 body.event-mode .add-unit, body.event-mode .fc-sbtn.danger { display:none; }
-.event-sheet-note { display:none; font-family:var(--mono); font-size:11px; color:var(--muted2); padding:10px 0 0; }
+.event-sheet-note { display:none; font-family:var(--mono); font-size:13px; color:var(--muted2); padding:10px 0 0; }
 body.event-mode .event-sheet-note { display:block; }
+body.event-mode .std-only { display:none !important; }
+/* "How the verdict works" flowchart (event page only) */
+.rx-flow { display:none; max-width:640px; margin:26px auto 10px; padding:0 4px; font-family:var(--mono); font-size:14px; line-height:1.5; color:var(--muted); }
+body.event-mode .rx-flow { display:block; }
+.rf-title { color:var(--amber2); text-transform:uppercase; letter-spacing:1.5px; font-size:13px; margin-bottom:12px; text-align:center; }
+.rf-step { border:1px solid var(--border2); border-radius:8px; padding:10px 12px; background:rgba(255,255,255,.02); }
+.rf-step b { color:var(--text); font-weight:600; }
+.rf-head { color:var(--text); font-weight:600; font-size:15px; margin-bottom:3px; }
+.rf-num { display:inline-block; width:18px; height:18px; line-height:18px; text-align:center; border-radius:50%; background:var(--amber); color:#111; font-size:12px; font-weight:700; margin-right:6px; }
+.rf-arrow { text-align:center; color:var(--amber2); font-size:18px; line-height:1; padding:4px 0; }
+.rf-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.rf-chip { border:1px solid var(--border2); border-radius:12px; padding:3px 10px; color:var(--text); font-size:13.5px; white-space:nowrap; }
+.rf-out3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+@media (max-width:560px){ .rf-out3 { grid-template-columns:1fr; } }
+.rf-v { border-radius:8px; padding:9px 10px; border:1px solid; }
+.rf-v .rf-vh { font-weight:700; letter-spacing:.5px; margin-bottom:3px; font-size:15px; }
+.rf-v.in  { border-color:rgba(94,184,94,.5);  background:rgba(94,184,94,.07); }  .rf-v.in  .rf-vh { color:var(--in); }
+.rf-v.mar { border-color:rgba(200,148,32,.55); background:rgba(200,148,32,.07); } .rf-v.mar .rf-vh { color:var(--marginal); }
+.rf-v.out { border-color:rgba(201,64,48,.55); background:rgba(201,64,48,.07); }  .rf-v.out .rf-vh { color:var(--out); }
+.rf-note { font-size:13px; color:var(--muted2); margin-top:10px; text-align:center; }
+@media print { .rx-flow { display:none !important; } }
 .eb-org { display:inline-flex; align-items:center; gap:5px; color:var(--text); }
 .eb-org i { width:10px; height:10px; border-radius:50%; display:inline-block; }
 @media (max-width:600px){ .eb-title{font-size:18px} }
@@ -1527,7 +1548,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
 <div class="sec-div" style="margin-top:10px;"><span class="sec-div-label">Burn Units</span><div class="sec-div-line"></div></div>
 <div class="units-grid" id="unitsGrid"></div>
 <div style="padding:10px 0 0;"><div class="add-unit" onclick="openModal()"><span style="font-size:20px">＋</span> Add Burn Unit</div></div>
-<div class="event-sheet-note">Burn units come from the burn week planning sheet and update automatically. To add, remove or change a unit (name, location, wind directions), edit the sheet.</div>
+<div class="event-sheet-note">Units come from the planning sheet. To change one, edit the sheet.</div>
 
 
 
@@ -1535,7 +1556,9 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
      Shows estimated data transfer and API call counts per unit and in total.
      All figures are estimates; gzip compression ~40-60% reduction applies.
 ──────────────────────────────────────────────────────────────────────────── -->
-<div id="networkPanel" class="coll-panel accent-amber">
+<div id="rxFlow" class="rx-flow"></div>
+
+<div id="networkPanel" class="coll-panel accent-amber std-only">
   <div class="coll-header" onclick="toggleCollPanel('networkPanel')">
     <span class="coll-title">📡 API Budget &amp; Cache Status</span>
     <span class="coll-chevron">▲</span>
@@ -1548,7 +1571,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
   </div>
 </div>
 
-<div class="coll-panel" id="fwiAlgoPanel">
+<div class="coll-panel std-only" id="fwiAlgoPanel">
   <div class="coll-header" onclick="toggleCollPanel('fwiAlgoPanel')">
     <span class="coll-title">📐 FWI System — Algorithm Notes</span>
     <span class="coll-chevron">▲</span>
@@ -1642,7 +1665,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
   </div></div>
 </div>
 
-<div class="coll-panel accent-purple" id="airnowPanel">
+<div class="coll-panel accent-purple std-only" id="airnowPanel">
   <div class="coll-header" onclick="toggleCollPanel('airnowPanel')">
     <span class="coll-title" style="color:#a070d0;">💨 Air Quality / Smoke Monitoring (AirNow API)</span>
     <span class="coll-chevron">▲</span>
@@ -1666,7 +1689,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
 </div>
 
 
-<div class="coll-panel accent-amber" id="synopticPanel">
+<div class="coll-panel accent-amber std-only" id="synopticPanel">
   <div class="coll-header" onclick="toggleCollPanel('synopticPanel')">
     <span class="coll-title">🛰 Synoptic Data Token (RAWS FWI)</span>
     <span class="coll-chevron">▲</span>
@@ -1696,7 +1719,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
 
 <!-- NOTICE ─────────────────────────────────────────────────────────────
      Moved below all active content so it doesn't dominate the top of page. -->
-<div class="notice" style="border-top:1px solid rgba(212,120,14,.12);border-bottom:none;">
+<div class="notice std-only" style="border-top:1px solid rgba(212,120,14,.12);border-bottom:none;">
   &nbsp;💡 <strong>LOCAL USE:</strong> Download and open in Chrome/Firefox/Safari — weather API calls require a local file context.
   &nbsp;|&nbsp; <strong>Data storage:</strong> Burn units, prescriptions, logs, and Go/No-Go history are saved in your browser's <em>localStorage</em> — local to this device, never uploaded. Clearing browser data will erase them. Back up by saving a copy of this HTML file.
   &nbsp;|&nbsp; <strong>⚠ Disclaimer:</strong> BurnWindow is an experimental decision-support tool. It does <strong>not</strong> replace a certified burn plan, spot weather forecast, trained burn boss judgment, or compliance with applicable laws. Always follow your written burn plan and maintain adequate holding resources.
@@ -2035,10 +2058,37 @@ function applyEventChrome(){
   // Footer: what this shared page is and how fresh its data is
   const f=document.createElement('div'); f.className='event-footer';
   f.innerHTML=`<div class="ef-title">About this page</div>`
-    +`<p>This is a <b>shared event page</b> for ${escHtml(EVENT.title)}. Everyone who opens this link sees the same burn units. They come from the organizers' planning sheet and update automatically (checked about every 10 minutes). To add or change a unit, edit the sheet, not this page.</p>`
-    +`<p>To keep a crowd of phones on one wifi from overloading the weather services, <b>weather comes from a shared copy</b> refreshed about every 30 minutes (RAWS/airport station readings about every 10 minutes, air quality about every 30 minutes). A unit marked <b>🔥 Burning today</b> gets its forecast directly every 15 minutes. The <b>⟳ Forecast … old</b> tag on each card shows how old its forecast is (green fresh, amber aging, red old); tap it to refresh that unit now.</p>`
-    +`<p>Forecasts, fire-weather indices and fire-behavior numbers are planning aids. Confirm conditions on site, and follow your burn plan and the NWS spot forecast.</p>`;
+    +`<p><b>Shared page.</b> Everyone sees the same units, synced from the planning sheet every 10 min. Edit the sheet, not this page.</p>`
+    +`<p><b>Shared weather.</b> Refreshed every 30 min. <b>🔥 Burning today</b> units refresh every 15 min. Tap <b>⟳ Forecast</b> on a card to refresh it now.</p>`
+    +`<p>Planning aid only. Confirm on site; follow your burn plan and the NWS spot forecast.</p>`;
   document.body.appendChild(f);
+  renderRxFlow();
+}
+// Plain-language flowchart of how a verdict is reached (event page only).
+// Numbers come from the live global prescription, which sheet units use.
+function renderRxFlow(){
+  const el=document.getElementById('rxFlow'); if(!el||!EVENT) return;
+  const rx=getRx();
+  const step=(n,head,body)=>`<div class="rf-step"><div class="rf-head"><span class="rf-num">${n}</span>${head}</div>${body}</div>`;
+  const arrow='<div class="rf-arrow">↓</div>';
+  el.innerHTML=`<div class="rf-title">How the verdict works</div>`
+    +step(1,'📋 Unit','Location and wind directions from the sheet.')
+    +arrow
+    +step(2,'🌤 Weather','Hourly forecast, checked against the nearest station.')
+    +arrow
+    +step(3,'✔ Each hour vs. prescription',`<div class="rf-chips">`
+      +`<span class="rf-chip">RH ${rx.rhMin}–${rx.rhMax}%</span>`
+      +`<span class="rf-chip">Wind ${rx.windMin}–${rx.windMax} mph</span>`
+      +`<span class="rf-chip">Temp ≥ ${rx.tempMin}°F</span>`
+      +`<span class="rf-chip">Rain ≤ ${rx.precipMax}%</span>`
+      +`<span class="rf-chip">Wind direction</span></div>`)
+    +arrow
+    +`<div class="rf-out3">`
+      +`<div class="rf-v in"><div class="rf-vh">IN RX</div>All checks pass.</div>`
+      +`<div class="rf-v mar"><div class="rf-vh">MARGINAL</div>Near a limit, or Mitigated / light wind.</div>`
+      +`<div class="rf-v out"><div class="rf-vh">OUT</div>A limit broken, Excluded wind, or Red Flag.</div>`
+    +`</div>`
+    +`<div class="rf-note">Fire-danger numbers are for context only. Confirm on site.</div>`;
 }
 function orgColor(unit){ const p=unit?.info?.partner; return p?(orgList().find(o=>o.id===p)?.color||null):null; }
 
@@ -3354,6 +3404,7 @@ function loadGlobalRx(){
 }
 
 function onGlobalRxChange(){
+  if(EVENT) renderRxFlow();
   const modified=isGlobalModified();
   // Update warning in panel
   const warn=document.getElementById('rxOverrideWarn');
