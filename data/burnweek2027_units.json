@@ -11,7 +11,7 @@
    "rx": null,
    "info": {
     "partner": "OCPR",
-    "crew": "2026-12-08 00:00:00",
+    "crew": "8-12",
     "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
     "fuels": "Oak / Maple Leaf Litter",
     "terrain": "Flat",
@@ -29,7 +29,7 @@
    "rx": null,
    "info": {
     "partner": "OCPR",
-    "crew": "2026-12-08 00:00:00",
+    "crew": "8-12",
     "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
     "fuels": "Oak Leaf Litter",
     "terrain": "Mostly flat, mild slopes along southwest burn breaks",
@@ -47,7 +47,7 @@
    "rx": null,
    "info": {
     "partner": "OCPR",
-    "crew": "2026-12-08 00:00:00",
+    "crew": "8-12",
     "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
     "fuels": "Oak Leaf Litter",
     "terrain": "Mostly flat with some minor NW aspect slopes",
@@ -65,7 +65,7 @@
    "rx": null,
    "info": {
     "partner": "OCPR",
-    "crew": "2026-12-08 00:00:00",
+    "crew": "8-12",
     "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
     "fuels": "Oak / Maple Leaf Litter",
     "planSubmitted": "N",
@@ -81,7 +81,7 @@
    "rx": null,
    "info": {
     "partner": "OCPR",
-    "crew": "2026-12-08 00:00:00",
+    "crew": "8-12",
     "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
     "fuels": "Mixed Hardwood / Connifer Litter",
     "planSubmitted": "N",
@@ -97,7 +97,7 @@
    "rx": null,
    "info": {
     "partner": "OCPR",
-    "crew": "2026-12-08 00:00:00",
+    "crew": "8-12",
     "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
     "fuels": "Mixed Hardwood / Connifer Litter",
     "planSubmitted": "N",
@@ -113,7 +113,7 @@
    "rx": null,
    "info": {
     "partner": "OCPR",
-    "crew": "2026-12-08 00:00:00",
+    "crew": "8-12",
     "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
     "fuels": "Mixed Grassland / Woodland",
     "planSubmitted": "N",
@@ -129,7 +129,7 @@
    "rx": null,
    "info": {
     "partner": "OCPR",
-    "crew": "2026-12-08 00:00:00",
+    "crew": "8-12",
     "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
     "fuels": "Warm Season Tall Grasses",
     "planSubmitted": "N",
@@ -329,7 +329,7 @@
    "info": {
     "partner": "MNA",
     "complexity": "Low",
-    "crew": "2026-12-08 00:00:00",
+    "crew": "8-12",
     "equipment": "Hand tools, water packs, 2 ATV/UTV",
     "fuels": "Oak leaf litter, pine straw",
     "terrain": "Flat",
@@ -357,7 +357,7 @@
    "info": {
     "partner": "MNA",
     "complexity": "Low",
-    "crew": "2026-12-08 00:00:00",
+    "crew": "8-12",
     "equipment": "Hand tools, water packs, 2 ATV/UTV",
     "fuels": "Oak leaf litter, pine straw, tallgrass prairie, wetland grasses",
     "terrain": "Slight rolling in parts",
@@ -388,7 +388,7 @@
    "info": {
     "partner": "MNA",
     "complexity": "Low",
-    "crew": "2026-12-08 00:00:00",
+    "crew": "8-12",
     "equipment": "Hand tools, water packs, 2 ATV/UTV",
     "fuels": "Primarily mxed grasses, some leaf litter",
     "terrain": "Gently rolling in parts",
@@ -402,6 +402,6 @@
   }
  ],
  "unlocated": [],
- "hash": "095169e4729e",
- "changedAt": "2026-12-18T18:05:47.821Z"
+ "hash": "7c153416f3c5",
+ "changedAt": "2026-12-18T18:18:32.249Z"
 }

@@ -22,9 +22,27 @@ if data[:2] != b"PK":
     sys.exit("download is not an .xlsx (is the file still link-shared?)")
 wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
 
-def cell(v):
+import datetime
+
+def as_displayed(v, fmt):
+    """A date cell as the sheet shows it. Excel turns typed text like "8-12"
+    (a crew size) into a date formatted "d-m"; rebuild that text from the
+    cell's number format instead of printing the date."""
+    f = (fmt or "").split(";")[0].lower()
+    f = re.sub(r"\[[^\]]*\]|\\|\"", "", f)
+    if not re.search(r"[dmy]", f):
+        return v.date().isoformat() if isinstance(v, datetime.datetime) else str(v)
+    parts = {"yyyy": f"{v.year:04d}", "yy": f"{v.year % 100:02d}", "mmmm": v.strftime("%B"),
+             "mmm": v.strftime("%b"), "mm": f"{v.month:02d}", "m": str(v.month),
+             "dd": f"{v.day:02d}", "d": str(v.day)}
+    return re.sub(r"yyyy|yy|mmmm|mmm|mm|m|dd|d", lambda m: parts[m.group(0)], f)
+
+def cell(c):
+    v = c.value
     if v is None:
         return ""
+    if isinstance(v, (datetime.datetime, datetime.date)):
+        return as_displayed(v, getattr(c, "number_format", ""))
     if isinstance(v, float) and v.is_integer():
         return str(int(v))
     return str(v)
@@ -35,7 +53,7 @@ cands = []
 for name in wb.sheetnames:
     if re.search(r"\(old\)", name, re.I):
         continue
-    rows = [[cell(c) for c in r] for r in wb[name].iter_rows(values_only=True)]
+    rows = [[cell(c) for c in r] for r in wb[name].iter_rows()]
     if any(re.search(r"burn\s*unit\s*name", c, re.I) for r in rows[:10] for c in r):
         cands.append((0 if re.search(r"new", name, re.I) else 1, name, rows))
 if not cands:

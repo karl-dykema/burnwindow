@@ -1967,16 +1967,17 @@ async function syncEventUnits(){
 function updateWxAge(i){
   const el=document.getElementById('wxage'+i), u=units[i], wx=wxStore[i]?.wx;
   if(!el||!u) return;
-  if(!wx){ el.textContent='wx …'; return; }
+  if(!wx){ el.textContent='⟳ Forecast loading…'; return; }
   const t=wx._fetchedAt||(Date.now()-wxCacheAge(u.lat,u.lon)), age=Date.now()-t, max=unitWxMaxAge(u);
   const m=Math.round(age/60000);
-  el.textContent='wx '+(m<1?'now':m<60?m+'m':Math.round(m/6)/10+'h')+(wx._src==='shared'?' · shared':'')+(wx._stale?' · offline':'');
+  el.textContent='⟳ Forecast '+(m<1?'just updated':m<60?m+' min old':(Math.round(m/6)/10)+' hr old')
+    +(wx._src==='shared'?' · shared copy':'')+(wx._stale?' · offline':'');
   el.className='uc-tag wx-age '+(wx._stale||age>2*max?'old':age>max?'aging':'fresh');
 }
 function refreshUnitWx(i){
   const u=units[i]; if(!u) return;
   _forceLive.add(u.lat+'_'+u.lon);
-  const el=document.getElementById('wxage'+i); if(el) el.textContent='wx ⟳';
+  const el=document.getElementById('wxage'+i); if(el) el.textContent='⟳ Refreshing forecast…';
   const y=window.scrollY; renderUnits(); requestAnimationFrame(()=>window.scrollTo(0,y));
 }
 function toggleBurnDay(i){
@@ -2034,7 +2035,7 @@ function applyEventChrome(){
   const f=document.createElement('div'); f.className='event-footer';
   f.innerHTML=`<div class="ef-title">About this page</div>`
     +`<p>This is a <b>shared event page</b> for ${escHtml(EVENT.title)}. Everyone who opens this link sees the same burn units. They come from the organizers' planning sheet and update automatically (checked about every 10 minutes). To add or change a unit, edit the sheet, not this page.</p>`
-    +`<p>To keep a crowd of phones on one wifi from overloading the weather services, <b>weather comes from a shared copy</b> refreshed about every 30 minutes (RAWS/airport station readings about every 10 minutes, air quality about every 30 minutes). A unit marked <b>🔥 Burning today</b> gets its forecast directly every 15 minutes. The <b>wx</b> badge on each card shows how old its forecast is (green fresh, amber aging, red old); tap it to refresh that unit now.</p>`
+    +`<p>To keep a crowd of phones on one wifi from overloading the weather services, <b>weather comes from a shared copy</b> refreshed about every 30 minutes (RAWS/airport station readings about every 10 minutes, air quality about every 30 minutes). A unit marked <b>🔥 Burning today</b> gets its forecast directly every 15 minutes. The <b>⟳ Forecast … old</b> tag on each card shows how old its forecast is (green fresh, amber aging, red old); tap it to refresh that unit now.</p>`
     +`<p>Forecasts, fire-weather indices and fire-behavior numbers are planning aids. Confirm conditions on site, and follow your burn plan and the NWS spot forecast.</p>`;
   document.body.appendChild(f);
 }
@@ -10940,7 +10941,7 @@ function renderUnits(){
           ${unit.lastBurn?`<span class="uc-tag" title="Last recorded burn">🔥 last burn ${formatDate(unit.lastBurn)}<span style="color:var(--muted2);margin-left:5px;font-size:11px">(${burnAge(unit.lastBurn)})</span></span>`:'<span class="uc-tag" style="color:var(--out)">⚠ no burn record</span>'}
           ${unit.habitat?`<span class="uc-tag" style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(unit.habitat)}</span>`:''}
           ${unit.info?`<span class="uc-tag" style="${orgColor(unit)?'border-left:3px solid '+orgColor(unit):''}" title="${escHtml([unit.info.terrain&&'Terrain: '+unit.info.terrain, unit.info.breaks&&'Breaks: '+unit.info.breaks, unit.info.equipment&&'Equipment: '+unit.info.equipment, unit.info.county&&unit.info.county.trim()+' County'+(unit.info.township?', '+unit.info.township.trim()+' Twp':''), unit.info.planSubmitted&&'Burn plan submitted: '+unit.info.planSubmitted].filter(Boolean).join('\n'))}">${escHtml([unit.info.partner, unit.info.complexity&&unit.info.complexity+' complexity', unit.info.crew&&'crew '+unit.info.crew].filter(Boolean).join(' · '))}</span>`:''}
-          <span class="uc-tag wx-age" id="wxage${i}" onclick="refreshUnitWx(${i})" title="Age of this unit's forecast — tap to refresh it now">wx …</span>
+          <span class="uc-tag wx-age" id="wxage${i}" onclick="refreshUnitWx(${i})" title="How old this unit's forecast is (green fresh, amber aging, red old). Tap to refresh it now.">⟳ Forecast loading…</span>
           ${isBurnDay(unit)?`<span class="uc-tag burnday-tag" title="Forecast refreshes every 15 min today">🔥 BURN DAY · wx every 15 min</span>`:''}
           <span id="snowTag${i}" style="flex-basis:100%;display:flex;flex-direction:column;gap:3px;"></span>
         </div>
