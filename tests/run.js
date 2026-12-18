@@ -241,6 +241,20 @@ console.log('\nPlanning-sheet converter (Burn Week workbook layout)');
 }
 
 // ─────────────────────────────────────────────────────────────────────────
+console.log('\nSnow on the ground (snowfall pack minus degree-day melt)');
+{
+  const bw = load(['estSnowPackIn','SNOW_MELT_IN_PER_F','SNOW_COVER_IN']);
+  const cm=inch=>inch/0.3937;
+  const wx={daily:{time:['2026-12-15','2026-12-16','2026-12-17','2026-12-18'],
+    snowfall_sum:[0,0,cm(2),0], temperature_2m_max:[40,30,30,31], temperature_2m_min:[20,20,22,20]}};
+  check('2" yesterday, below freezing since → 2" today', bw.estSnowPackIn(wx,'2026-12-18')===2);
+  const warm={daily:{...wx.daily, temperature_2m_max:[40,30,30,31], temperature_2m_min:[20,20,22,20]}};
+  warm.daily.snowfall_sum=[0,cm(2),0,0]; warm.daily.temperature_2m_max=[40,30,50,31]; warm.daily.temperature_2m_min=[20,20,40,20];
+  check('a 45°F-mean day melts it (2" − 13×0.5)', bw.estSnowPackIn(warm,'2026-12-18')===0);
+  check('no daily snowfall data → 0', bw.estSnowPackIn({daily:{time:['2026-12-18']}},'2026-12-18')===0);
+  check('cover threshold is half an inch', bw.SNOW_COVER_IN===0.5);
+}
+
 console.log('\nBurn Week sheet sync (sheet units merged with device extras)');
 {
   const B = load(['mergeSheetUnits', 'LOCAL_UNIT_FIELDS']);

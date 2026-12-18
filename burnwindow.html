@@ -273,6 +273,8 @@ body::before {
 .nm-sub  { display:block; font-size:.78em; font-weight:400; color:var(--muted); letter-spacing:.3px; margin-top:1px; }
 .uc-name .nm-sub { font-size:.62em; letter-spacing:1px; margin-top:2px; }
 .sum-status { color: var(--muted); font-size: 13px; letter-spacing: .5px; flex: none; }
+.sum-snow { flex:none; font-size:13px; color:#7cc0f0; border:1px solid rgba(110,180,235,.4); border-radius:10px; padding:1px 7px; }
+body.daylight .sum-snow { color:#2a78b8; }
 
 /* ═══ SECTION DIVIDER ════════════════════════════════════════════════════ */
 .sec-div {
@@ -1779,7 +1781,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
 </div>
 
 <!-- FIRE RESOURCES SECTION -->
-<div id="resourcesSection" style="margin-top:32px;">
+<div id="resourcesSection" class="std-only" style="margin-top:32px;">
   <div class="sec-div"><span class="sec-div-label">Fire Resources &amp; Reporting</span><div class="sec-div-line"></div></div>
   <div id="resourcesContent" style="opacity:.5;font-family:var(--mono);font-size:12px;color:var(--muted)">Detecting location from burn unit coordinates…</div>
 </div>
@@ -2614,19 +2616,48 @@ function isDaySnow(D,fi){
 }
 
 // Current snow depth in inches from hourly data at the current hour
+// Snow on the ground (in). The model's snow_depth often loses new snow far too
+// fast (Dec 2026: 1.5-2.5" fell, model showed 0" next day at most units), so
+// also carry a simple pack from the daily history: snowfall in, degree-day
+// melt out. The larger of the two is used.
+const SNOW_MELT_IN_PER_F = 0.5;  // depth lost per °F-day of daily mean above 32°F
+const SNOW_COVER_IN      = 0.5;  // at or above this, dead fuels count as wet
+function estSnowPackIn(wx, dateStr){
+  const D=wx?.daily; if(!D?.time||!D.snowfall_sum) return 0;
+  let pack=0;
+  for(let i=0;i<D.time.length&&D.time[i]<=dateStr;i++){
+    pack+=(D.snowfall_sum[i]||0)*0.3937;            // cm → in (normalizeWxUnits)
+    if(D.time[i]===dateStr) break;                   // no melt counted for the day itself
+    const tavg=((D.temperature_2m_max?.[i]??32)+(D.temperature_2m_min?.[i]??32))/2;
+    pack=Math.max(0,pack-Math.max(0,tavg-32)*SNOW_MELT_IN_PER_F);
+  }
+  return Math.round(pack*10)/10;
+}
 function getSnowDepthIn(wx){
-  if(!wx.hourly?.snow_depth) return 0;
+  const est=estSnowPackIn(wx, wxLocalNow(wx).date);
+  if(!wx.hourly?.snow_depth) return est;
   const hIdx=wxNowIdx(wx);
-  if(hIdx<0||hIdx>=wx.hourly.snow_depth.length) return 0;
-  return Math.round((wx.hourly.snow_depth[hIdx]||0)*39.3701*10)/10;
+  if(hIdx<0||hIdx>=wx.hourly.snow_depth.length) return est;
+  return Math.max(est, Math.round((wx.hourly.snow_depth[hIdx]||0)*39.3701*10)/10);
+}
+// Fuel-moisture boxes under snow: wet, whatever the air RH says
+function applySnowToFuels(el, depthIn){
+  if(!el||!(depthIn>=SNOW_COVER_IN)) return;
+  [...el.querySelectorAll('.fuels-cell')].slice(0,3).forEach(c=>{
+    c.className='fuels-cell fm-wet';
+    c.title='Snow on the ground (about '+depthIn+' in): dead fuels are wet. '+c.title;
+    const v=c.querySelector('.fuels-val'); if(v) v.textContent='❄';
+    const k=c.querySelector('.fuels-cls'); if(k) k.textContent='Snow';
+  });
 }
 
 // Snow depth in inches from hourly data at noon of a given date string (YYYY-MM-DD)
 function getSnowDepthAtNoon(wx,dateStr){
-  if(!wx.hourly?.snow_depth) return 0;
+  const est=estSnowPackIn(wx, dateStr);
+  if(!wx.hourly?.snow_depth) return est;
   const idx=wx.hourly.time.indexOf(dateStr+'T12:00');
-  if(idx<0) return 0;
-  return Math.round((wx.hourly.snow_depth[idx]||0)*39.3701*10)/10;
+  if(idx<0) return est;
+  return Math.max(est, Math.round((wx.hourly.snow_depth[idx]||0)*39.3701*10)/10);
 }
 
 // Full snow info for a given daily index fi.
@@ -2642,8 +2673,7 @@ function getSnowInfoForDay(wx,fi){
   const tMaxF=D.temperature_2m_max?.[fi]??50;
   const tMinF=D.temperature_2m_min?.[fi]??32;
   const meltTavgF=Math.round((tMaxF+tMinF)/2);
-  const tavgC=(meltTavgF-32)*5/9;
-  const meltIn=Math.round(Math.max(0,tavgC)*3/25.4*10)/10; // 3 mm/°C/day → inches
+  const meltIn=Math.round(Math.max(0,meltTavgF-32)*SNOW_MELT_IN_PER_F*10)/10; // same degree-day rate as estSnowPackIn
   const daySnow=isDaySnow(D,fi);
   return{currentDepthIn,forecastDepthIn,snowfallIn,netChangeIn,meltIn,meltTavgF,daySnow};
 }
@@ -2659,11 +2689,11 @@ function buildSnowTagHtml(info,isToday){
   let h='';
   if(isToday){
     if(currentDepthIn>0)
-      h+=`<span class="uc-tag snow" title="Current snow depth on ground">❄ ${currentDepthIn}" snow cover</span>`;
+      h+=`<span class="uc-tag snow" title="Snow on the ground: the larger of the forecast model's depth and recent snowfall minus melt">❄ ${currentDepthIn}" snow on ground</span>`;
     if(snowfallIn>0)
       h+=`<span class="uc-tag snow" title="New snow expected today">🌨 +${snowfallIn}" today</span>`;
     if(meltIn>0&&currentDepthIn>0)
-      h+=`<span class="uc-tag snow" title="Estimated melt today — degree-day method (3 mm/°C/day)">🌡 ~${meltIn}" melt est.</span>`;
+      h+=`<span class="uc-tag snow" title="Estimated melt today — degree-day method (${SNOW_MELT_IN_PER_F}&quot; per °F above freezing)">🌡 ~${meltIn}" melt est.</span>`;
     if(!anySnow&&daySnow)
       h+=`<span class="uc-tag snow" title="Snow in forecast for today or yesterday">❄ snow in forecast</span>`;
   } else {
@@ -3647,6 +3677,7 @@ function selectForecastDay(unitIdx, fi){
           +'<div class="fuels-cell '+kbdiCls.cls+' '+kbdiStatus+'" title="KBDI projected to '+dayLabel+' by stepping forward from today\'s value through forecast precip and temperature.">'
           +'<span class="fuels-lbl">KBDI</span><span class="fuels-val">'+projKBDI+'</span><span class="fuels-cls">'+kbdiCls.lbl+(rx.kbdiMax?' · max '+rx.kbdiMax:'')+'</span></div>'
           +'</div>';
+        applySnowToFuels(fuelsEl, fi===startIdx3?getSnowDepthIn(wx):getSnowDepthAtNoon(wx,dayDate));
       }
     }
   }
@@ -4814,6 +4845,7 @@ function renderSummary(summaries){
     return `<div class="sum-chip ${s.verdict}" onclick="document.getElementById('card${s.idx}')?.scrollIntoView({behavior:'smooth',block:'center'})">
       <div class="sum-dot ${s.verdict}"></div>
       <span class="sum-name" title="${escHtml(s.name)}">${nameHtml(s.name)}</span>
+      ${(()=>{ const w=wxStore[s.idx]?.wx; const sn=w?getSnowDepthIn(w):0; return sn>=0.1?`<span class="sum-snow" title="Snow on the ground">❄ ${sn}"</span>`:''; })()}
       <span class="sum-status">${label}</span>
     </div>`;
   }).join('');
@@ -11030,6 +11062,7 @@ function refreshUnitRx(idx){
         + '<div class="fuels-cell ' + kbdiCls.cls + ' ' + kbdiStatus + '" title="Keetch-Byram Drought Index (0=saturated, 800=extreme drought). Reflects deep soil/duff moisture. Computed from daily Open-Meteo data.">'
         + '<span class="fuels-lbl">KBDI</span><span class="fuels-val">' + curKBDI + '</span><span class="fuels-cls">' + kbdiCls.lbl + (rxActive.kbdiMax?' · max '+rxActive.kbdiMax:'') + '</span></div>'
         + '</div>';
+      applySnowToFuels(fuelsEl, getSnowDepthIn(wx));
     }
   }
 
@@ -11348,6 +11381,7 @@ function renderUnits(){
             +'<div class="fuels-cell '+kbdiCls.cls+' '+kbdiStatus+'" title="Keetch-Byram Drought Index (0=saturated, 800=extreme drought). Deep soil moisture from daily Open-Meteo data.">'
             +'<span class="fuels-lbl">KBDI</span><span class="fuels-val">'+curKBDI+'</span><span class="fuels-cls">'+kbdiCls.lbl+(rxActive.kbdiMax?' · max '+rxActive.kbdiMax:'')+'</span></div>'
             +'</div>';
+          applySnowToFuels(fuelsEl, getSnowDepthIn(wx));
         }
       }
 
