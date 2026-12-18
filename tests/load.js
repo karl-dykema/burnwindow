@@ -8,9 +8,17 @@ function grab(name){
   let i;
   if(isFn){ const r=/\)\s*\{/g; r.lastIndex=m.index; const mm=r.exec(SRC); i=mm.index+mm[0].length-1; }
   else{
-    const semi=SRC.indexOf(';',m.index), brace=SRC.indexOf('{',m.index);
-    if(brace<0||semi<brace) return SRC.slice(m.index,semi+1);
-    i=brace;
+    // const: scan to the ';' that ends the statement at bracket depth 0,
+    // skipping over strings (handles arrays, objects and calls alike)
+    let d=0,q=null;
+    for(let k=SRC.indexOf('=',m.index)+1;k<SRC.length;k++){
+      const c=SRC[k];
+      if(q){ if(c==='\\'){k++;continue;} if(c===q)q=null; continue; }
+      if(c==='"'||c==="'"||c==='`'){q=c;continue;}
+      if('([{'.includes(c))d++; else if(')]}'.includes(c))d--;
+      else if(c===';'&&d===0) return SRC.slice(m.index,k+1);
+    }
+    throw new Error('unterminated const: '+name);
   }
   let depth=0,j=i;
   for(;j<SRC.length;j++){ if(SRC[j]==='{')depth++; else if(SRC[j]==='}'){ if(--depth===0)break; } }

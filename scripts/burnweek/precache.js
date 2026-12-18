@@ -6,15 +6,17 @@
 //   wx/<lat>_<lon>.json  Open-Meteo forecast per unit, the exact request the app
 //                        makes (wxUrl from burnwindow.html); refreshed when
 //                        older than WX_EVERY
-//   raws.json            latest RAWS/ASOS obs for every unit's 12 nearest
-//                        stations, one Synoptic request (SYNOPTIC_TOKEN secret)
+//   raws.json            latest obs from each unit's 4 nearest RAWS and 8
+//                        nearest airports, via weather.gov (free, no key; the
+//                        app's own fetchWeatherGovObs). Synoptic was dropped:
+//                        the event's free account has no data access.
 //   aqi.json             AirNow AQI per unit (AIRNOW_KEY secret)
 // Phones use a copy only while it is fresh enough for that unit; otherwise
 // they fetch live as before. Tokens never reach the phones or the repo.
 // Usage: node precache.js UNITS.json OUTDIR
 const fs = require('fs'), path = require('path');
 const { load } = require('../../tests/load.js');
-const B = load(['wxUrl', 'haversineKm', 'STATION_DB', 'findNearestStations', 'fetchSynopticStid']);
+const B = load(['wxUrl', 'haversineKm', 'STATION_DB', 'ASOS_WX_DB', 'findNearestStations', 'findNearestAsosWxGov', 'fetchWeatherGovObs']);
 
 const [unitsFile, OUT] = process.argv.slice(2);
 // RAWS report hourly; ~every 20 min keeps one Synoptic request per run well
@@ -47,34 +49,23 @@ async function wx() {
 }
 
 async function raws() {
-  const tok = process.env.SYNOPTIC_TOKEN;
-  if (!tok) return console.log('raws: no SYNOPTIC_TOKEN, skipped');
   if (age(readJ('raws.json')) < RAWS_EVERY) return console.log('raws: fresh');
-  // RAWS only (STATION_DB type 1): a free Synoptic plan refuses the whole
-  // request when it includes networks outside the plan (e.g. ASOS), and the
-  // app gets airport stations free from weather.gov anyway.
-  const near = Object.fromEntries(units.map(u => [ll(u), B.findNearestStations(u.lat, u.lon, 12).filter(s => s.type === 1).map(s => s.stid)]));
-  const all = [...new Set(Object.values(near).flat())];
-  console.log('raws: asking Synoptic for', all.length, 'RAWS stations');
-  if (process.env.SYNOPTIC_DIAG) {
-    // Diagnostics without revealing the token: its shape, then how Synoptic
-    // answers with and without a browser-style Referer, and a known-bad token
-    console.log('diag: token length', tok.length, 'hex-only', /^[0-9a-f]+$/.test(tok), 'whitespace', /\s/.test(tok));
-    const base = 'https://api.synopticdata.com/v2/stations/latest?within=1440&units=metric&stid=' + all.join(',') + '&token=';
-    for (const [label, t, h] of [['real token', tok.trim(), {}], ['real token + Referer', tok.trim(), { Referer: 'https://karl-dykema.github.io/burnwindow/burnwindow.html', Origin: 'https://karl-dykema.github.io' }], ['fake token', '0'.repeat(31) + 'a', {}]]) {
-      try { const r = await fetch(base + encodeURIComponent(t), { headers: h }); const b = (await r.text()).replace(/[0-9a-f]{32}/g, '[token]');
-        console.log('diag:', label, '→', r.status, r.headers.get('content-type'), b.slice(0, 220).replace(/\s+/g, ' ')); }
-      catch (e) { console.log('diag:', label, 'error', e.message); }
-    }
+  // Each station is fetched once, then shared by every unit near it
+  const perUnit = Object.fromEntries(units.map(u => [ll(u),
+    B.findNearestStations(u.lat, u.lon, 12).filter(s => s.type === 1).slice(0, 4).concat(B.findNearestAsosWxGov(u.lat, u.lon, 8))]));
+  const uniq = {}; Object.values(perUnit).flat().forEach(s => { uniq[s.stid] = s; });
+  const got = {};
+  const list = Object.values(uniq);
+  for (let i = 0; i < list.length; i += 6) {           // a few at a time, politely
+    (await B.fetchWeatherGovObs(list.slice(i, i + 6))).forEach(st => { got[st.STID] = st; });
+    await sleep(500);
   }
-  try {
-    const st = await B.fetchSynopticStid(tok, all);
-    const byId = Object.fromEntries(st.map(s => [s.STID, s]));
-    const out = {};
-    for (const [k, ids] of Object.entries(near)) out[k] = ids.map(id => byId[id]).filter(Boolean);
-    writeJ('raws.json', { fetchedAt: now(), units: out });
-    console.log('raws:', st.length, 'stations for', units.length, 'units');
-  } catch (e) { console.warn('raws failed:', e.message); }
+  const out = {};
+  for (const u of units) out[ll(u)] = perUnit[ll(u)].map(s => got[s.stid])
+    .filter(Boolean).map(st => ({ ...st, DISTANCE: B.haversineKm(u.lat, u.lon, st.LATITUDE, st.LONGITUDE) }));
+  const nRaws = Object.values(got).filter(s => s._raws).length;
+  writeJ('raws.json', { fetchedAt: now(), source: 'weather.gov', units: out });
+  console.log('raws:', Object.keys(got).length, 'of', list.length, 'stations reporting (' + nRaws + ' RAWS)');
 }
 
 // Same order as the app's fetchUnitAQI: live observation, then AirNow's forecast

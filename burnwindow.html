@@ -186,6 +186,7 @@ body::before {
 .token-status { font-size: 11px; color: var(--muted2); min-width: 120px; }
 .token-status.ok  { color: var(--in); }
 .token-status.err { color: var(--out); }
+.token-status.warn { color: var(--marginal); }
 
 
 /* ═══ PRESCRIPTION DRAWER ════════════════════════════════════════════════ */
@@ -3610,7 +3611,10 @@ async function testGlffToken(){
     if(code === 1){
       setTokenStatus('✓ Token valid (Synoptic API)', 'ok');
     } else if(resp.status === 403){
-      setTokenStatus('✓ Token valid — test station restricted on your plan', 'ok');
+      // Synoptic: "Unauthorized. Review your account access settings in the
+      // customer console." — the token is real but the account has no data
+      // access yet (seen on new free accounts for every station, RAWS too).
+      setTokenStatus('⚠ Token recognised, but your Synoptic account has no data access yet — check its customer console. RAWS still come free from weather.gov.', 'warn');
     } else if(!resp.ok){
       throw new Error('HTTP ' + resp.status + (msg ? ' — ' + msg : ''));
     } else {
@@ -10262,13 +10266,15 @@ async function fetchSynopticStid(token, stids){
 // prepending "K" (covers all lower-48 airports). 4-letter K/P codes are used as-is.
 async function fetchWeatherGovObs(candidates){
   // Build a list of {st, icao} pairs — derive the ICAO id for weather.gov
+  // weather.gov also serves RAWS (e.g. BDLM4 Baldwin), free and keyless —
+  // RAWS candidates (type 1) are passed through with their own ids.
   const eligible = candidates.map(function(s){
     let icao = s.stid;
-    if(/^[A-Z0-9]{3}$/.test(s.stid)) icao = 'K' + s.stid; // 3-letter FAA → K-prefix
+    if(s.type !== 1 && /^[A-Z0-9]{3}$/.test(s.stid)) icao = 'K' + s.stid; // 3-letter FAA → K-prefix
     return { st: s, icao };
   }).filter(function(e){
-    // keep 4-letter K/P codes and anything we just expanded
-    return /^[KP][A-Z0-9]{3}$/.test(e.icao);
+    // keep RAWS ids, 4-letter K/P codes and anything we just expanded
+    return e.st.type === 1 ? /^[A-Z0-9]{4,6}$/.test(e.icao) : /^[KP][A-Z0-9]{3}$/.test(e.icao);
   });
   if(!eligible.length) return [];
 
@@ -10294,6 +10300,7 @@ async function fetchWeatherGovObs(candidates){
       const ts      = p.timestamp || null;
 
       if(tC == null || rh == null) return null; // need at minimum temp + RH
+      if(ts && Date.now() - Date.parse(ts) > 3 * 3600e3) return null; // stale (> 3 h)
 
       // Build Synoptic-compatible station object so existing scoring code works
       const obs = {};
@@ -10303,7 +10310,7 @@ async function fetchWeatherGovObs(candidates){
       if(precip1h!= null) obs['precip_accum_one_hour_value_1']   = { value: precip1h,date_time: ts };
 
       return { STID: st.stid, NAME: st.name, LATITUDE: st.lat, LONGITUDE: st.lon,
-               DISTANCE: st.dist, OBSERVATIONS: obs, _src: 'wxgov' };
+               DISTANCE: st.dist, OBSERVATIONS: obs, _src: 'wxgov', _raws: st.type === 1 };
     }catch(err){ return null; }
   }));
 
@@ -10319,7 +10326,7 @@ async function fetchWeatherGovObs(candidates){
 // Finds the nearest weather stations using the embedded STATION_DB, then fetches
 // current observations via:
 //   1. Synoptic stid query (if token set) — supports real RAWS, free-tier compatible
-//   2. weather.gov observations API (no key) — ASOS/NWS stations only
+//   2. weather.gov observations API (no key) — nearest RAWS, then ASOS/NWS
 //   3. Stale cache from a previous successful fetch
 //   4. Open-Meteo model estimate (last resort)
 //
@@ -10358,6 +10365,8 @@ async function fetchRawsFWI(unitIdx, lat, lon, rxActive, openMeteoComps, chainSt
   // ── find nearest candidate stations from embedded database ─────────────
   const nearestAll  = findNearestStations(lat, lon, 12);     // top 12 overall (RAWS-preferred)
   const nearestAsos = findNearestAsosWxGov(lat, lon, 8);     // top 8 ASOS for weather.gov fallback
+  // weather.gov candidates: the 4 nearest RAWS first, then airports
+  const wxGovCands  = nearestAll.filter(function(s){ return s.type === 1; }).slice(0, 4).concat(nearestAsos);
   const token = getGlffToken();
 
   // ── 30-minute cache ────────────────────────────────────────────────────
@@ -10400,7 +10409,7 @@ async function fetchRawsFWI(unitIdx, lat, lon, rxActive, openMeteoComps, chainSt
     if(!stations || stations.length === 0){
       try{
         console.log('[BurnWindow RAWS] unit', unitIdx, 'trying weather.gov ASOS fallback');
-        stations = await fetchWeatherGovObs(nearestAsos);
+        stations = await fetchWeatherGovObs(wxGovCands);
         console.log('[BurnWindow RAWS] unit', unitIdx, 'weather.gov returned', stations.length, 'stations');
       }catch(e){
         console.warn('[BurnWindow RAWS] unit', unitIdx, 'weather.gov failed:', e.message);
@@ -10530,7 +10539,8 @@ async function fetchRawsFWI(unitIdx, lat, lon, rxActive, openMeteoComps, chainSt
   if(obsTimeRaw){
     try{ obsTimeStr = ' · obs ' + new Date(obsTimeRaw).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }catch(e){}
   }
-  const srcTag = chosen._src === 'wxgov' ? ' · <span style="color:var(--muted2);font-size:10px">ASOS/NWS</span>' : '';
+  const srcTag = chosen._src === 'wxgov'
+    ? ' · <span style="color:var(--muted2);font-size:10px">' + (chosen._raws ? 'RAWS via weather.gov' : 'airport (ASOS) via weather.gov') + '</span>' : '';
   const winterNote = missingPrecip
     ? ' · <span title="Precip sensor may be offline in winter — using 0mm" style="color:rgba(200,148,32,.8)">⚠ precip N/A</span>'
     : '';
