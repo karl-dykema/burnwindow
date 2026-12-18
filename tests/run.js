@@ -114,6 +114,7 @@ console.log('\nFWI chain + noon inputs');
 {
   const B = load(['stepFFMC', 'stepDMC', 'stepDC', 'computeEMC', 'computeFWI', 'FWI_OBS_HOUR', 'fwiDailyInputs',
     'FM_LAG10', 'FM_LAG100', 'fwiChainThrough', 'wxLocalNow', 'browserLocalDate', 'wxNowIdx',
+    'NFDRS_100_FACTOR', 'nfdrsBoundary', 'nfdrsDayInputs', 'fuelLevelTRH',
     'fahrenheitToCelsius', 'mphToKmh', 'getNoonValues']);
   // 5 days of hourly data: temp = 50 + hour, RH 40, wind 10 mph, 0.1" rain at 18:00 on day 2
   const H = { time: [], temperature_2m: [], relative_humidity_2m: [], wind_speed_10m: [], precipitation: [] };
@@ -241,6 +242,37 @@ console.log('\nPlanning-sheet converter (Burn Week workbook layout)');
 }
 
 // ─────────────────────────────────────────────────────────────────────────
+console.log('\nDead fuel moisture: rain, fog/dew, sun and clouds');
+{
+  const B = load(['computeEMC', 'computeFuelMoisture', 'fuelLevelTRH', 'FM_SOAKED', 'FM_DEW_RH', 'fmHourly',
+    'fuelMoistureAt', 'NFDRS_100_FACTOR', 'nfdrsBoundary', 'nfdrsDayInputs', 'FM_LAG10', 'FM_LAG100',
+    'stepFFMC', 'stepDMC', 'stepDC', 'FWI_OBS_HOUR', 'fwiDailyInputs', 'fwiChainThrough']);
+  const mk = (n, f) => { const H = { time: [], temperature_2m: [], relative_humidity_2m: [], precipitation: [], cloud_cover: [], is_day: [], wind_speed_10m: [] };
+    for(let i = 0; i < n; i++){ const d = '2026-04-' + String(1 + Math.floor(i / 24)).padStart(2, '0'), h = i % 24;
+      H.time.push(d + 'T' + String(h).padStart(2, '0') + ':00'); const v = f(i, h);
+      H.temperature_2m.push(v.T); H.relative_humidity_2m.push(v.RH); H.precipitation.push(v.P || 0);
+      H.cloud_cover.push(v.C ?? 100); H.is_day.push(h >= 7 && h <= 19 ? 1 : 0); H.wind_speed_10m.push(5); }
+    return { hourly: H }; };
+  check('NFDRS 100-hr factor = 1 − 0.87·e^−0.24', Math.abs(B.NFDRS_100_FACTOR - 0.3157) < 0.001);
+  check('boundary with no rain = day EMC', B.nfdrsBoundary(12, 0) === 12);
+  check('boundary after 8 h rain is wetter', B.nfdrsBoundary(12, 8) > 20);
+  check('sun: clear sky heats fuel +25°F, RH ×0.75', JSON.stringify(B.fuelLevelTRH(60, 40, 0, 1)) === JSON.stringify({ T: 85, RH: 30 }));
+  check('night: no sun correction', B.fuelLevelTRH(60, 40, 0, 0).T === 60);
+  const dry = mk(24, () => ({ T: 60, RH: 40, C: 100 }));
+  const raining = mk(24, (i) => ({ T: 60, RH: 40, C: 100, P: i >= 20 ? 0.05 : 0 }));
+  const foggy = mk(24, (i) => ({ T: 40, RH: i >= 18 ? 99 : 60, C: 100 }));
+  check('rain falling now soaks the 1-hr (≥ 30%)', B.fmHourly(raining, 23, 1, 12, true) >= 30, B.fmHourly(raining, 23, 1, 12, true));
+  check('fog/dew (RH ≥ 97%) soaks the 1-hr', B.fmHourly(foggy, 23, 1, 12, true) >= 30);
+  check('dry day 1-hr near EMC', Math.abs(B.fmHourly(dry, 23, 1, 12, true) - B.computeEMC(40, 60)) < 0.6);
+  const sunny = mk(24, () => ({ T: 60, RH: 40, C: 0 }));
+  check('full sun dries the 1-hr below the air EMC at midday', B.fmHourly(sunny, 13, 1, 12, true) < B.computeEMC(40, 60) - 1);
+  // 100-hr: a wet week then a dry week, through the chain
+  const wk = mk(24 * 14, (i, h) => ({ T: 55, RH: i < 24 * 7 ? 90 : 35, C: 100, P: i < 24 * 7 && h < 8 ? 0.05 : 0 }));
+  const c7 = B.fwiChainThrough(wk, '2026-04-08'), c14 = B.fwiChainThrough(wk, '2026-04-15');
+  check('a rainy week wets the 100-hr (> 25%)', c7.fm100_chain > 25, c7.fm100_chain);
+  check('a dry week after brings it down', c14.fm100_chain < c7.fm100_chain - 5, c7.fm100_chain + ' → ' + c14.fm100_chain);
+}
+
 console.log('\nSnow on the ground (snowfall pack minus degree-day melt)');
 {
   const bw = load(['estSnowPackIn','SNOW_MELT_IN_PER_F','SNOW_COVER_IN']);

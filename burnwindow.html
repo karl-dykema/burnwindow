@@ -2154,8 +2154,9 @@ function renderRxFlow(){
     +arrow
     +`<div class="rf-out2">`
       +`<div class="rf-step"><div class="rf-head">American (USFS)</div>`
-        +`<div class="rf-li"><b>1-hr</b> grass &amp; litter: from temp + RH right now</div>`
-        +`<div class="rf-li"><b>10-hr / 100-hr</b> sticks &amp; branches: same, but slow to dry or wet</div>`
+        +`<div class="rf-li"><b>1-hr</b> grass &amp; litter: last few hours of temp, RH, sun and clouds. Rain, fog or dew soaks it</div>`
+        +`<div class="rf-li"><b>10-hr / 100-hr</b> sticks &amp; branches: same inputs plus hours of rain, slower to dry or wet</div>`
+        +`<div class="rf-li"><b>Snow on the ground</b>: 1-hr and 10-hr count as soaked</div>`
         +`<div class="rf-li"><b>KBDI</b> drought: heat dries, rain refills</div></div>`
       +`<div class="rf-step"><div class="rf-head">Canadian (FWI)</div>`
         +`<div class="rf-li"><b>FFMC</b> surface litter · days</div>`
@@ -2362,7 +2363,7 @@ function wxUrl(lat,lon){
   return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`+
     `&current=temperature_2m,wind_speed_10m,wind_direction_10m,relative_humidity_2m,precipitation_probability`+
     `&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,precipitation_probability,precipitation,`+
-    `boundary_layer_height,wind_speed_80m,snow_depth`+ // heights/snow depth normalised to metres by normalizeWxUnits
+    `boundary_layer_height,wind_speed_80m,snow_depth,cloud_cover,is_day`+ // heights/snow depth normalised to metres by normalizeWxUnits
     `&daily=temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_direction_10m_dominant,precipitation_sum,`+
     `precipitation_probability_max,relative_humidity_2m_mean,relative_humidity_2m_min,weather_code,snowfall_sum`+
     `&wind_speed_unit=mph&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=auto&forecast_days=7&past_days=92`;
@@ -2640,10 +2641,12 @@ function getSnowDepthIn(wx){
   if(hIdx<0||hIdx>=wx.hourly.snow_depth.length) return est;
   return Math.max(est, Math.round((wx.hourly.snow_depth[hIdx]||0)*39.3701*10)/10);
 }
-// Fuel-moisture boxes under snow: wet, whatever the air RH says
+// Fuel-moisture boxes under snow: 1-hr and 10-hr are soaked whatever the air
+// RH says (NFDRS sets them to saturation); the 100-hr wets slowly and keeps
+// its own value from the precipitation-aware chain.
 function applySnowToFuels(el, depthIn){
   if(!el||!(depthIn>=SNOW_COVER_IN)) return;
-  [...el.querySelectorAll('.fuels-cell')].slice(0,3).forEach(c=>{
+  [...el.querySelectorAll('.fuels-cell')].slice(0,2).forEach(c=>{
     c.className='fuels-cell fm-wet';
     c.title='Snow on the ground (about '+depthIn+' in): dead fuels are wet. '+c.title;
     const v=c.querySelector('.fuels-val'); if(v) v.textContent='❄';
@@ -3054,6 +3057,71 @@ function fwiDailyInputs(wx, dateStr){
 const FM_LAG10  = Math.exp(-24 / 10);   // 0.0907 — 10-hr (nearly at EMC after 1 day)
 const FM_LAG100 = Math.exp(-24 / 100);  // 0.7866 — 100-hr (slow; multi-day memory)
 
+// NFDRS fuel-level correction (state-of-weather table, NFDRS 1978): in
+// daylight, sun heats fine fuels above air temp and dries the air touching
+// them. Clear +25°F & RH×0.75 · scattered +19 & ×0.83 · broken +12 & ×0.91 ·
+// overcast +5 & ×0.97. Night or no cloud data: air values unchanged.
+function fuelLevelTRH(T, RH, cloudPct, isDay){
+  if(!isDay || cloudPct == null) return { T, RH };
+  const [dT, f] = cloudPct <= 10 ? [25, .75] : cloudPct <= 50 ? [19, .83] : cloudPct <= 90 ? [12, .91] : [5, .97];
+  return { T: T + dT, RH: RH * f };
+}
+// Dead fuel moisture stepped hour by hour (Fosberg time-lag form) up to hourly
+// index idx. Each hour pulls toward its target with time lag tauH:
+//  • rain/snow falling (≥0.01"/h), or for fine fuels fog/dew (RH ≥ 97%) → 35% (soaked)
+//  • otherwise EMC at fuel level (sun/cloud corrected)
+// Covers cold (EMC), rain, snow, fog, evening dew, sun and clouds.
+const FM_SOAKED = 35;
+const FM_DEW_RH = 97;
+function fmHourly(wx, idx, tauH, hoursBack, dewWets){
+  const H = wx?.hourly; if(!H?.time || idx == null || idx < 0) return null;
+  let fm = null;
+  const k = Math.exp(-1 / tauH);
+  for(let i = Math.max(0, idx - hoursBack); i <= idx; i++){
+    const T = H.temperature_2m?.[i], R = H.relative_humidity_2m?.[i];
+    if(T == null || R == null) continue;
+    const wet = (H.precipitation?.[i] || 0) >= 0.01 || (dewWets && R >= FM_DEW_RH);
+    const a = fuelLevelTRH(T, R, H.cloud_cover?.[i], H.is_day?.[i]);
+    const target = wet ? FM_SOAKED : Math.max(1, computeEMC(a.RH, a.T));
+    fm = fm == null ? target : target + (fm - target) * k;
+  }
+  return fm == null ? null : Math.round(Math.min(40, fm) * 10) / 10;
+}
+// Fuel moisture at hourly index idx: 1-hr and 10-hr stepped hourly (rain,
+// fog, dew, sun); 100-hr from the precipitation-aware daily chain (chainState,
+// as of the start of that day); plain EMC only as a last resort.
+function fuelMoistureAt(wx, idx, chainState){
+  const H = wx?.hourly;
+  const e = computeFuelMoisture(H?.temperature_2m?.[idx] ?? wx?.current?.temperature_2m, H?.relative_humidity_2m?.[idx] ?? wx?.current?.relative_humidity_2m);
+  const f1 = fmHourly(wx, idx, 1, 12, true), f10 = fmHourly(wx, idx, 10, 48, false);
+  return {
+    fm1:   f1  != null ? Math.max(1, f1)  : e.fm1,
+    fm10:  f10 != null ? Math.round(Math.max(2, Math.min(35, f10)) * 10) / 10 : (chainState?.fm10_chain ?? e.fm10),
+    fm100: chainState?.fm100_chain ?? e.fm100,
+  };
+}
+
+// NFDRS 10-/100-hr wetting (NFDRS 1978; Cohen & Deeming 1985): each day's
+// boundary moisture comes from that day's EMC at its high/low temp + RH,
+// pulled toward saturation by precipitation duration (hours with ≥0.01" of
+// rain or melted snow). The 100-hr closes 31.6% of the gap to it per day.
+const NFDRS_100_FACTOR = 1 - 0.87 * Math.exp(-0.24);   // 0.316
+function nfdrsBoundary(emcBar, pdur){ return ((24 - pdur) * emcBar + pdur * (0.5 * pdur + 41)) / 24; }
+function nfdrsDayInputs(wx, idxs){
+  const H = wx?.hourly; if(!H || !idxs || idxs.length < 12) return null;
+  let tmax = -Infinity, tmin = Infinity, rhmax = -Infinity, rhmin = Infinity, pdur = 0, iMax = -1;
+  for(const i of idxs){
+    const T = H.temperature_2m?.[i], R = H.relative_humidity_2m?.[i];
+    if(T == null || R == null) continue;
+    if(T > tmax){ tmax = T; iMax = i; } if(T < tmin) tmin = T; if(R > rhmax) rhmax = R; if(R < rhmin) rhmin = R;
+    if((H.precipitation?.[i] || 0) >= 0.01) pdur++;
+  }
+  if(!isFinite(tmax)) return null;
+  const a = fuelLevelTRH(tmax, rhmin, H.cloud_cover?.[iMax], H.is_day?.[iMax]);
+  const emcBar = (Math.max(1, computeEMC(a.RH, a.T)) + Math.max(1, computeEMC(rhmax, tmin))) / 2;
+  return { emcBar, pdur: Math.min(24, pdur) };
+}
+
 // fwiChainThrough — FFMC/DMC/DC (+ lagged 10/100-hr fuel moisture) as of the
 // START of beforeDate: walks every earlier day in wx.hourly from Van Wagner
 // startup values. Past days are observed-ish model history; for a future
@@ -3063,6 +3131,8 @@ const FM_LAG100 = Math.exp(-24 / 100);  // 0.7866 — 100-hr (slow; multi-day me
 function fwiChainThrough(wx, beforeDate){
   const days = [...new Set((wx?.hourly?.time || []).map(t => t.slice(0, 10)))].filter(d => d < beforeDate).sort();
   let ffmc = 85, dmc = 6, dc = 15, fm10 = 15, fm100 = 20, walked = 0;
+  const byDay = {};
+  (wx?.hourly?.time || []).forEach((t, i) => { (byDay[t.slice(0, 10)] ||= []).push(i); });
   for(const dt of days){
     const o = fwiDailyInputs(wx, dt);
     if(!o) continue;
@@ -3070,9 +3140,16 @@ function fwiChainThrough(wx, beforeDate){
     ffmc = stepFFMC(ffmc, o.tC, o.rh, o.windKmh, o.precipMm);
     dmc  = stepDMC(dmc,  o.tC, o.rh, o.precipMm, month);
     dc   = stepDC(dc,   o.tC, o.precipMm, month);
-    const emc = Math.max(1, computeEMC(o.rh, o.tF));
-    fm10  = emc + (fm10  - emc) * FM_LAG10;
-    fm100 = emc + (fm100 - emc) * FM_LAG100;
+    const nd = nfdrsDayInputs(wx, byDay[dt]);
+    if(nd){
+      const b = nfdrsBoundary(nd.emcBar, nd.pdur);
+      fm10  = b + (fm10 - b) * FM_LAG10;
+      fm100 = fm100 + (b - fm100) * NFDRS_100_FACTOR;
+    } else {
+      const emc = Math.max(1, computeEMC(o.rh, o.tF));
+      fm10  = emc + (fm10  - emc) * FM_LAG10;
+      fm100 = emc + (fm100 - emc) * FM_LAG100;
+    }
     walked++;
   }
   if(!walked) return null;
@@ -3651,7 +3728,8 @@ function selectForecastDay(unitIdx, fi){
       const fuelsEl=document.getElementById('fuels'+unitIdx);
       if(fuelsEl){
         // Fuel moisture from forecast noon T/RH
-        const fcFM=computeFuelMoisture(temp,rh);
+        const _noonI=wx.hourly.time.indexOf(dayDate+'T12:00');
+        const fcFM=_noonI>=0?fuelMoistureAt(wx,_noonI,fwiChainThrough(wx,dayDate)):computeFuelMoisture(temp,rh);
         const fm1Cls=fmClass(fcFM.fm1,'fm1');
         const fm10Cls=fmClass(fcFM.fm10,'fm10');
         const fm100Cls=fmClass(fcFM.fm100,'fm100');
@@ -11002,15 +11080,8 @@ function refreshUnitRx(idx){
       ? (curGust > rxActive.gustMax ? 'bad' : curGust > rxActive.gustMax * 0.87 ? 'warn' : 'good')
       : 'good';
 
-    // Fuel moisture — 1-hr is pure EMC (equilibrates in <1 hr, no lag needed).
-    // 10-hr and 100-hr use the lagged chain from _walkChain when available,
-    // falling back to EMC estimates if the chain hasn't run yet.
-    const _emcFM = computeFuelMoisture(cur.temperature_2m, cur.relative_humidity_2m);
-    const curFM = {
-      fm1:   _emcFM.fm1,
-      fm10:  chainState?.fm10_chain  ?? _emcFM.fm10,
-      fm100: chainState?.fm100_chain ?? _emcFM.fm100,
-    };
+    // Fuel moisture — see fuelMoistureAt (hourly 1/10-hr, daily 100-hr chain)
+    const curFM = fuelMoistureAt(wx, wxNowIdx(wx), chainState);
     const fm1Cls = fmClass(curFM.fm1,  'fm1');
     const fm10Cls= fmClass(curFM.fm10, 'fm10');
     const fm100Cls=fmClass(curFM.fm100,'fm100');
@@ -11335,7 +11406,7 @@ function renderUnits(){
         const curFwiComps=computeFWI(curTc,cur.relative_humidity_2m,curWindKmh,0,chainState);
 
         // Fuel moisture
-        const curFM=computeFuelMoisture(cur.temperature_2m,cur.relative_humidity_2m);
+        const curFM=fuelMoistureAt(wx,wxNowIdx(wx),chainState);
         const fm1Cls=fmClass(curFM.fm1,'fm1');
         const fm10Cls=fmClass(curFM.fm10,'fm10');
         const fm100Cls=fmClass(curFM.fm100,'fm100');
