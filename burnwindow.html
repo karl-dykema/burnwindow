@@ -444,6 +444,7 @@ body.mobile-view .cond-grid { grid-template-columns: repeat(auto-fill, minmax(14
 .cc-label { font-family: var(--mono); font-size: 11px; letter-spacing: 0; color: var(--muted); text-transform: uppercase; margin-bottom: 3px; }
 .cc-value { font-family: var(--mono); font-size: 18px; color: var(--text); font-weight: 500; overflow-wrap: anywhere; line-height: 1.2; }
 .cc-thresh { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 2px; }
+.cc-sub { display:block; color:var(--muted2); margin-top:1px; }
 
 /* ═══ ALERT BANNER ═══════════════════════════════════════════════════════ */
 .alert-banner {
@@ -2882,8 +2883,12 @@ function computeVI(blhM, windMph){
   else if(vi < 300) { cls='vi-marginal'; label='Fair'; }
   else if(vi < 600) { cls='vi-good';     label='Good'; }
   else              { cls='vi-good';     label='Excellent'; }
-  return {vi, cls, label};
+  const mixFt = Math.round((blhM || 0) * 3.28084 / 100) * 100;   // mixing height, ft (nearest 100)
+  return {vi, cls, label, mixFt, transMph: Math.round(windMph || 0)};
 }
+// Small second line for the Vent box: the two inputs, since burn plans often
+// set a minimum mixing height and transport wind separately from VI.
+function viSubLine(v){ return v ? `<span class="cc-sub">mix ${v.mixFt.toLocaleString()} ft</span><span class="cc-sub">transport ${v.transMph} mph</span>` : ''; }
 
 // ═══ BEST WINDOW DAY SCORING ══════════════════════════════════════════════
 // ═══ CANADIAN FWI SYSTEM (Van Wagner 1987) ═══════════════════════════════
@@ -3720,7 +3725,7 @@ function selectForecastDay(unitIdx, fi){
         {label:'Dir',       value:dir,                           thresh:windDirCellText(wdir,wind,rx), status:windDirStatus(wdir,wind,rx)},
         {label:'Temp',      value:Math.round(temp)+'°F',         thresh:'>'+rx.tempMin+'°F',              status:condStatusFor(temp,rx.tempMin,null)},
         {label:'Precip',    value:precip+'%',                    thresh:'<'+rx.precipMax+'%',             status:condStatusFor(precip,null,rx.precipMax)},
-        {label:'Vent',      value:viN.vi,                         thresh:viN.label,  status:viN.cls==='vi-good'?'good':viN.cls==='vi-marginal'?'warn':'bad'},
+        {label:'Vent',      value:viN.vi,                         thresh:viN.label+viSubLine(viN),  status:viN.cls==='vi-good'?'good':viN.cls==='vi-marginal'?'warn':'bad'},
         {label:'Overall',   value:fv==='in'?'IN RX':fv==='marginal'?'MARGINAL':'OUT', thresh:'noon est.', status:fv==='in'?'good':fv==='marginal'?'warn':'bad'},
       ];
       cg.innerHTML=cells2.map(c=>`<div class="cond-cell ${c.status}"><div class="cc-label">${c.label}</div><div class="cc-value">${c.value}</div><div class="cc-thresh">${c.thresh}</div></div>`).join('');
@@ -11105,7 +11110,7 @@ function refreshUnitRx(idx){
       {label:'Dir',        value:dir,                                           thresh:windDirCellText(cur.wind_direction_10m,cur.wind_speed_10m,rxActive),  status:windDirStatus(cur.wind_direction_10m,cur.wind_speed_10m,rxActive)},
       {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',           thresh:'>'+rxActive.tempMin+'°F',                 status:condStatusFor(cur.temperature_2m, rxActive.tempMin, null)},
       {label:'Precip',     value:cur.precipitation_probability+'%',             thresh:'<'+rxActive.precipMax+'%',                status:condStatusFor(cur.precipitation_probability, null, rxActive.precipMax)},
-      {label:'Vent',       value:viData.vi,                                      thresh:viData.label,status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
+      {label:'Vent',       value:viData.vi,                                      thresh:viData.label+viSubLine(viData),status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
       {label:'Overall',    value:verdict==='in'?'IN RX':verdict==='marginal'?'MARGINAL':'OUT', thresh:'current', status:verdict==='in'?'good':verdict==='marginal'?'warn':'bad'},
     ];
     // Update conditions grid to 4-col for 8 cells
@@ -11429,7 +11434,7 @@ function renderUnits(){
           {label:'Dir',        value:dir, thresh:windDirCellText(cur.wind_direction_10m,cur.wind_speed_10m,rxActive), status:windDirStatus(cur.wind_direction_10m,cur.wind_speed_10m,rxActive)},
           {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',          thresh:'>'+rxActive.tempMin+'°F',                   status:condStatusFor(cur.temperature_2m,rxActive.tempMin,null)},
           {label:'Precip',     value:cur.precipitation_probability+'%',            thresh:'<'+rxActive.precipMax+'%',                  status:condStatusFor(cur.precipitation_probability,null,rxActive.precipMax)},
-          {label:'Vent',       value:viData.vi, thresh:viData.label, status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
+          {label:'Vent',       value:viData.vi, thresh:viData.label+viSubLine(viData), status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
           {label:'Overall',    value:verdict==='in'?'IN RX':verdict==='marginal'?'MARGINAL':'OUT', thresh:'current', status:verdict==='in'?'good':verdict==='marginal'?'warn':'bad'},
         ];
         cg.innerHTML=cells2.map(c=>
