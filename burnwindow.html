@@ -621,11 +621,12 @@ body::before {
 .fwi-grid-3 { grid-template-columns: repeat(3, 1fr) !important; }
 /* Section collapse toggle */
 .fwi-section-toggle {
-  font-family: var(--mono); font-size: 11px; color: var(--muted);
+  font-family: var(--mono); font-size: 14px; color: var(--muted);
   cursor: pointer; padding: 2px 0 4px;
   letter-spacing: .4px; transition: color .2s; user-select: none;
 }
 .fwi-section-toggle:hover { color: var(--amber2); }
+.method-hdr { font-family:var(--mono); font-size:14px; font-weight:600; color:var(--text); letter-spacing:.5px; padding:6px 18px 0; }
 /* Legacy details row (kept for backwards compat) */
 .fwi-details-toggle {
   font-family: var(--mono); font-size: 12px; color: var(--muted);
@@ -3570,7 +3571,7 @@ function selectForecastDay(unitIdx, fi){
         const dayLabel=fi===0?'today':dn[new Date(dayDate+'T12:00:00').getDay()];
 
         fuelsEl.innerHTML=
-          '<div style="font-size:10px;font-family:var(--mono);color:var(--muted);letter-spacing:.04em;text-transform:uppercase;padding:4px 18px 0;">Dead Fuel Moisture (NFDRS) · Drought</div>'
+          '<div class="method-hdr" title="US National Fire Danger Rating System (NFDRS): dead fuel moisture + KBDI drought">American (USFS) method</div>'
           +'<div class="fuels-row">'
           +'<div class="fuels-cell '+fm1Cls.cls+'" title="1-hr FM for '+dayLabel+' noon conditions (equilibrium from T/RH)">'
           +'<span class="fuels-lbl">1-hr</span><span class="fuels-val">'+fcFM.fm1+'%</span><span class="fuels-cls">'+fm1Cls.lbl+'</span></div>'
@@ -10687,8 +10688,8 @@ function buildFwiGridHTML(comps, rxActive, unitIdx, dayLabel){
   let html = '<div class="fwi-section-toggle" id="' + togId + '" '
     + 'onclick="toggleFwiSection(\'' + secId + '\')" '
     + 'title="Expand/collapse Canadian Fire Weather Index">'
-    + (isOpen ? '▾' : '▸') + ' Canadian FWI'
-    + '  ·  ' + comps.fwi + ' <span style="opacity:.6">' + fc.label + '</span>'
+    + (isOpen ? '▾' : '▸') + ' <b style="color:var(--text)">Canadian method</b>'
+    + '  ·  FWI ' + comps.fwi + ' <span style="opacity:.6">' + fc.label + '</span>'
     + '  ·  FFMC ' + comps.ffmc + ' <span style="opacity:.6">' + fc2.label + '</span>'
     + oobWarn + '</div>';
 
@@ -10931,7 +10932,7 @@ function refreshUnitRx(idx){
     if(fuelsEl){
       const fwiGood = !(rxActive.fwiMax&&curFwiComps.fwi>rxActive.fwiMax)&&!(rxActive.ffmcMax&&curFwiComps.ffmc>rxActive.ffmcMax);
       fuelsEl.innerHTML =
-        '<div style="font-size:10px;font-family:var(--mono);color:var(--muted);letter-spacing:.04em;text-transform:uppercase;padding:4px 18px 0;">Dead Fuel Moisture (NFDRS) · Drought</div>'
+        '<div class="method-hdr" title="US National Fire Danger Rating System (NFDRS): dead fuel moisture + KBDI drought">American (USFS) method</div>'
         + '<div class="fuels-row">'
         // 1hr FM
         + '<div class="fuels-cell ' + fm1Cls.cls + '" title="1-hr Fuel Moisture — dead fine fuels (grass, pine needles). Responds within 1 hour to RH/temp changes.">'
@@ -11253,7 +11254,7 @@ function renderUnits(){
         const fuelsEl=document.getElementById('fuels'+i);
         if(fuelsEl){
           fuelsEl.innerHTML=
-            '<div style="font-size:10px;font-family:var(--mono);color:var(--muted);letter-spacing:.04em;text-transform:uppercase;padding:4px 18px 0;">Dead Fuel Moisture (NFDRS) · Drought</div>'
+            '<div class="method-hdr" title="US National Fire Danger Rating System (NFDRS): dead fuel moisture + KBDI drought">American (USFS) method</div>'
             +'<div class="fuels-row">'
             +'<div class="fuels-cell '+fm1Cls.cls+'" title="1-hr Fuel Moisture — dead fine fuels (grass, pine needles). Responds within 1 hour to T/RH.">'
             +'<span class="fuels-lbl">1-hr</span><span class="fuels-val">'+curFM.fm1+'%</span><span class="fuels-cls">'+fm1Cls.lbl+'</span></div>'
