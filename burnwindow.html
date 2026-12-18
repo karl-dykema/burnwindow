@@ -2365,16 +2365,24 @@ function condStatusFor(v, lo, hi){
 }
 
 // ═══ VENTILATION INDEX ════════════════════════════════════════════════════
-// VI = boundary_layer_height (m) x transport_wind (m/s)
-// <50000 m²/s = Poor, 50000-100000 = Marginal, >100000 = Good
+// Michigan scale — 2026 Lower Michigan Fire Weather Area Operating Plan,
+// Appendix C; the same numbers NWS Grand Rapids prints as "Smoke dispersal":
+//   VI = mixing height (ft) × transport wind (mph) / 100   (no units)
+//   <130 Poor · 130–299 Fair · 300–599 Good · ≥600 Excellent
+// Inputs are model proxies: Open-Meteo boundary-layer height (metres, after
+// normalizeWxUnits) for mixing height and the 80 m wind for transport wind.
+// True transport wind (mean through the mixed layer) is usually stronger, so
+// this tends to read low. The NWS planning forecast is the authority.
+// (Before v1.0.10 this used m²/s with unsourced 50,000/100,000 cut-offs,
+// which put nearly every day in "Poor".)
 function computeVI(blhM, windMph){
-  const windMs = windMph * 0.44704;
-  const vi = Math.round(blhM * windMs);
+  const vi = Math.max(0, Math.round((blhM || 0) * 3.28084 * (windMph || 0) / 100));
   let cls, label;
-  if(vi<50000){cls='vi-poor';label='Poor';}
-  else if(vi<100000){cls='vi-marginal';label='Marginal';}
-  else{cls='vi-good';label='Good';}
-  return{vi,cls,label};
+  if(vi < 130)      { cls='vi-poor';     label='Poor'; }
+  else if(vi < 300) { cls='vi-marginal'; label='Fair'; }
+  else if(vi < 600) { cls='vi-good';     label='Good'; }
+  else              { cls='vi-good';     label='Excellent'; }
+  return {vi, cls, label};
 }
 
 // ═══ BEST WINDOW DAY SCORING ══════════════════════════════════════════════
@@ -3142,7 +3150,7 @@ function selectForecastDay(unitIdx, fi){
         {label:'Dir',       value:dir,                           thresh:rxDirs.length?rxDirs.join(' ')+'✓':'any', status:dirOk?'good':'bad'},
         {label:'Temp',      value:Math.round(temp)+'°F',         thresh:'>'+rx.tempMin+'°F',              status:condStatusFor(temp,rx.tempMin,null)},
         {label:'Precip',    value:precip+'%',                    thresh:'<'+rx.precipMax+'%',             status:condStatusFor(precip,null,rx.precipMax)},
-        {label:'Vent',      value:viN.label,                     thresh:viN.vi.toLocaleString()+' m²/s',  status:viN.cls==='vi-good'?'good':viN.cls==='vi-marginal'?'warn':'bad'},
+        {label:'Vent',      value:viN.label,                     thresh:'VI '+viN.vi+' (MI)',  status:viN.cls==='vi-good'?'good':viN.cls==='vi-marginal'?'warn':'bad'},
         {label:'Overall',   value:fv==='in'?'IN RX':fv==='marginal'?'MARGINAL':'OUT', thresh:'noon est.', status:fv==='in'?'good':fv==='marginal'?'warn':'bad'},
       ];
       cg.style.gridTemplateColumns='repeat(4,1fr)';
@@ -10425,7 +10433,7 @@ function refreshUnitRx(idx){
       {label:'Dir',        value:dir,                                           thresh:rxDirs.length ? rxDirs.join(' ')+'✓' : 'any',  status:dirOk?'good':'bad'},
       {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',           thresh:'>'+rxActive.tempMin+'°F',                 status:condStatusFor(cur.temperature_2m, rxActive.tempMin, null)},
       {label:'Precip',     value:cur.precipitation_probability+'%',             thresh:'<'+rxActive.precipMax+'%',                status:condStatusFor(cur.precipitation_probability, null, rxActive.precipMax)},
-      {label:'Vent',       value:viData.label,                                  thresh:viData.vi.toLocaleString()+' m²/s',         status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
+      {label:'Vent',       value:viData.label,                                  thresh:'VI '+viData.vi+' (MI)',status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
       {label:'Overall',    value:verdict==='in'?'IN RX':verdict==='marginal'?'MARGINAL':'OUT', thresh:'current', status:verdict==='in'?'good':verdict==='marginal'?'warn':'bad'},
     ];
     // Update conditions grid to 4-col for 8 cells
@@ -10747,7 +10755,7 @@ function renderUnits(){
           {label:'Dir',        value:dir, thresh:rxDirs.length?rxDirs.join(' ')+'✓':'any', status:dirOk?'good':'bad'},
           {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',          thresh:'>'+rxActive.tempMin+'°F',                   status:condStatusFor(cur.temperature_2m,rxActive.tempMin,null)},
           {label:'Precip',     value:cur.precipitation_probability+'%',            thresh:'<'+rxActive.precipMax+'%',                  status:condStatusFor(cur.precipitation_probability,null,rxActive.precipMax)},
-          {label:'Vent',       value:viData.label, thresh:viData.vi.toLocaleString()+' m²/s', status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
+          {label:'Vent',       value:viData.label, thresh:'VI '+viData.vi+' (MI)', status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
           {label:'Overall',    value:verdict==='in'?'IN RX':verdict==='marginal'?'MARGINAL':'OUT', thresh:'current', status:verdict==='in'?'good':verdict==='marginal'?'warn':'bad'},
         ];
         cg.style.gridTemplateColumns='repeat(4,1fr)';

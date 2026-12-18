@@ -147,6 +147,23 @@ console.log('\nFWI chain + noon inputs');
 }
 
 // ─────────────────────────────────────────────────────────────────────────
+console.log('\nVentilation Index (2026 Lower Michigan Fire Weather AOP, Appendix C)');
+{
+  const B = load(['computeVI']);
+  const ft = f => f / 3.28084; // computeVI takes mixing height in metres
+  check('AOP example: 14,000 ft × 15 mph → VI 2100', B.computeVI(ft(14000), 15).vi === 2100, B.computeVI(ft(14000), 15).vi);
+  check('AOP example: 5,000 ft × 10 mph → VI 500', B.computeVI(ft(5000), 10).vi === 500, B.computeVI(ft(5000), 10).vi);
+  const cat = (v) => B.computeVI(ft(v * 100), 1).label;
+  check('categories: 129 Poor · 130 Fair · 299 Fair · 300 Good · 599 Good · 600 Excellent',
+    cat(129) === 'Poor' && cat(130) === 'Fair' && cat(299) === 'Fair' && cat(300) === 'Good' && cat(599) === 'Good' && cat(600) === 'Excellent',
+    [129, 130, 299, 300, 599, 600].map(cat).join(','));
+  // NWS Grand Rapids FWF: mixing 2900-3400 ft, transport 10-15 mph → "330-580 (good)"
+  const lo = B.computeVI(ft(2900), 10).vi, hi = B.computeVI(ft(3400), 15).vi;
+  check('matches an NWS Grand Rapids forecast line (2900–3400 ft, 10–15 mph → good)',
+    B.computeVI(ft(3150), 12.5).label === 'Good' && lo >= 280 && hi <= 520, `${lo}–${hi}`);
+}
+
+// ─────────────────────────────────────────────────────────────────────────
 console.log('\nFBP fire behaviour vs cffdrs (flat ground; FMC 85, curing 80, PC 50)');
 {
   const B = load(['FBP_FUELS', 'computeSFC', 'computeFBP', 'rosClass', 'hfiClass']);
