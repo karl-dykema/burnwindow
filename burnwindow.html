@@ -593,6 +593,9 @@ body::before {
   text-transform: uppercase; white-space: nowrap;
 }
 .fwi-low      { background: rgba(80,180,80,.1);  border-color: rgba(80,180,80,.3);  color: #60c060; }
+/* Fuel-moisture row: damp/wet fuels read as blue, not "go" green */
+.fm-damp { background: rgba(110,180,235,.1);  border-color: rgba(110,180,235,.35); color: #7cc0f0; }
+.fm-wet  { background: rgba(70,140,230,.14);  border-color: rgba(70,140,230,.5);   color: #5aa0f0; }
 .fwi-moderate { background: rgba(200,180,40,.1); border-color: rgba(200,180,40,.3); color: #c8b428; }
 .fwi-high     { background: rgba(220,140,20,.1); border-color: rgba(220,140,20,.35); color: #dc8c14; }
 .fwi-vhigh    { background: rgba(220,80,20,.12); border-color: rgba(220,80,20,.4);  color: #dc5014; }
@@ -1299,6 +1302,8 @@ body.daylight {
 }
 body.daylight::before { opacity: 0.15; }
 body.daylight .unit-card { box-shadow: 0 2px 8px rgba(0,0,0,.10); }
+body.daylight .fm-damp { color:#2a78b8; border-color:rgba(42,120,184,.45); }
+body.daylight .fm-wet  { color:#1a5aa8; border-color:rgba(26,90,168,.55); }
 
 /* ═══ MOBILE / FIELD VIEW ═══════════════════════════════════════════════════
    Activated by body.mobile-view — strips nav chrome, enlarges key data for
@@ -2670,12 +2675,12 @@ function computeFuelMoisture(tF, rh){
 // fmClass — danger class for a fuel moisture value by timelag category
 function fmClass(fm, type){
   const tbl = {
-    fm1:  [{max:6,cls:'fwi-extreme',lbl:'Critical'},{max:10,cls:'fwi-high',lbl:'Very Low'},{max:16,cls:'fwi-moderate',lbl:'Low'},{max:25,cls:'fwi-low',lbl:'Moderate'}],
-    fm10: [{max:8,cls:'fwi-extreme',lbl:'Critical'},{max:13,cls:'fwi-high',lbl:'Very Low'},{max:18,cls:'fwi-moderate',lbl:'Low'},{max:28,cls:'fwi-low',lbl:'Moderate'}],
-    fm100:[{max:10,cls:'fwi-extreme',lbl:'Critical'},{max:16,cls:'fwi-high',lbl:'Very Low'},{max:22,cls:'fwi-moderate',lbl:'Low'},{max:30,cls:'fwi-low',lbl:'Moderate'}],
+    fm1:  [{max:6,cls:'fwi-extreme',lbl:'Critical'},{max:10,cls:'fwi-high',lbl:'Very Low'},{max:16,cls:'fwi-moderate',lbl:'Low'},{max:25,cls:'fm-damp',lbl:'Moderate'}],
+    fm10: [{max:8,cls:'fwi-extreme',lbl:'Critical'},{max:13,cls:'fwi-high',lbl:'Very Low'},{max:18,cls:'fwi-moderate',lbl:'Low'},{max:28,cls:'fm-damp',lbl:'Moderate'}],
+    fm100:[{max:10,cls:'fwi-extreme',lbl:'Critical'},{max:16,cls:'fwi-high',lbl:'Very Low'},{max:22,cls:'fwi-moderate',lbl:'Low'},{max:30,cls:'fm-damp',lbl:'Moderate'}],
   };
   for(const t of (tbl[type]||tbl.fm1)){ if(fm<=t.max) return {cls:t.cls,lbl:t.lbl}; }
-  return {cls:'fwi-none',lbl:'Moist'};
+  return {cls:'fm-wet',lbl:'Moist'};
 }
 
 // ── KBDI ─────────────────────────────────────────────────────────────────────
@@ -2732,7 +2737,7 @@ function kbdiClass(k){
   if(k >= 600) return {cls:'fwi-extreme', lbl:'Extreme'};
   if(k >= 400) return {cls:'fwi-high',    lbl:'High'   };
   if(k >= 200) return {cls:'fwi-moderate',lbl:'Moderate'};
-  return              {cls:'fwi-low',     lbl:'Low'    };
+  return              {cls:'fm-damp',     lbl:'Low'    };
 }
 
 // ── shared statusFor helper — used by conditions grid and day-select panel ──
