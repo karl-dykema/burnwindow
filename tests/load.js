@@ -21,7 +21,8 @@ function load(names, now){
   const store={};
   const RealDate=Date;
   class FakeDate extends RealDate{constructor(...a){ if(a.length===0) super(ctx.__now??RealDate.now()); else super(...a);} static now(){return ctx.__now??RealDate.now();}}
-  const ctx={Math,JSON,console,parseFloat,parseInt,isNaN,Number,String,Array,Object,Set,Date:FakeDate,__now:now,
+  const ctx={Math,JSON,console,parseFloat,parseInt,isNaN,Number,String,Array,Object,Set,Error,Promise,encodeURIComponent,setTimeout,clearTimeout,
+    fetch:globalThis.fetch,AbortController,Date:FakeDate,__now:now,
     localStorage:{getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=String(v)},removeItem:k=>{delete store[k]}},__store:store};
   vm.createContext(ctx);
   vm.runInContext(names.map(grab).join('\n')+'\n;this.__exports={'+names.join(',')+'};',ctx);

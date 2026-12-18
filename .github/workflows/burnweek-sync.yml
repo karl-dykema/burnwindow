@@ -5,6 +5,12 @@
 # locations, and commit data/burnweek2027_units.json if the units changed.
 # The app (burnwindow.html?event=burnweek2027) reads that file.
 #
+# Then it refreshes the shared data copy (scripts/burnweek/precache.js):
+# forecasts (~every 30 min), RAWS obs (~every 10 min, SYNOPTIC_TOKEN secret)
+# and AQI (~every 30 min, AIRNOW_KEY secret), force-pushed as the single-
+# commit `wxcache` branch. Phones read it from raw.githubusercontent.com so a
+# crowd on one wifi doesn't hit the weather services 16 times each.
+#
 # The workbook's Drive id is the BURNWEEK_SHEET_ID secret, not in this repo:
 # the link opens the whole workbook, contact tabs included.
 name: Burn Week unit sync
@@ -42,3 +48,24 @@ jobs:
           git commit -m "Burn Week units: sync from planning sheet"
           git pull --rebase --quiet
           git push
+      - name: Get the current shared data copy
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: wxcache
+          path: wxcache
+      - name: Refresh forecasts, RAWS and AQI
+        env:
+          SYNOPTIC_TOKEN: ${{ secrets.SYNOPTIC_TOKEN }}
+          AIRNOW_KEY: ${{ secrets.AIRNOW_KEY }}
+        run: node scripts/burnweek/precache.js data/burnweek2027_units.json wxcache/burnweek2027
+      - name: Publish the shared data copy (single commit, replaced each run)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd wxcache
+          rm -rf .git
+          git init -q -b wxcache
+          git add -A
+          git -c user.name="burnweek-sync[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Burn Week shared data copy"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" wxcache

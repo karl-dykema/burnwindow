@@ -226,6 +226,16 @@ console.log('\nPlanning-sheet converter (Burn Week workbook layout)');
   check('Robinson Forest: no coordinates or address → flagged "no location", no wind rule (inherits default)',
     u[0].status === 'err' && u[0].rx === null && u[0].acres === 26.5, JSON.stringify([u[0].status, u[0].rx]));
   check('Dolan: address only → queued for geocoding', u[2].status === 'warn' && u[2].addr.startsWith('10350 Baker'), u[2].status);
+  // The live workbook: blank row between the header and the N…NW labels
+  const real = B.planningRowsToUnits(B.parseCsvText([
+    ',,BURN UNIT NAME,ACRES,WIND DIRECTION,,,,,,,,COORDINATES',
+    ',,,,,,,,,,,,',
+    ',,,,N,NE,E,SE,S,SW,W,NW,',
+    ',,,,,,,,,,,,',
+    'N,LCWM,McDuffee Creek - North Forest,10,M,M,M,P,P,P,P,P,"43.7616, -85.7597"',
+  ].join('\n')));
+  check('real workbook layout (blank row before the N…NW labels) still reads wind grades',
+    real && real.length === 1 && real[0].rx?.dirsM?.join() === 'N,NE,E', JSON.stringify(real && real[0].rx));
   check('a normal BurnWindow CSV is not mistaken for the planning layout',
     B.planningRowsToUnits(B.parseCsvText('name,lat,lon\nA,43,-85')) === null);
 }

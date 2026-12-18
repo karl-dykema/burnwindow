@@ -142,7 +142,23 @@
    "lon": -85.7597,
    "acres": 10,
    "habitat": "Leaf litter - mixed",
-   "rx": null,
+   "rx": {
+    "dirs": [
+     "N",
+     "NE",
+     "E",
+     "SE",
+     "S",
+     "SW",
+     "W",
+     "NW"
+    ],
+    "dirsM": [
+     "N",
+     "NE",
+     "E"
+    ]
+   },
    "info": {
     "partner": "LCWM",
     "complexity": "Moderate",
@@ -163,7 +179,22 @@
    "lon": -85.7683,
    "acres": 17,
    "habitat": "Oak leaf litter",
-   "rx": null,
+   "rx": {
+    "dirs": [
+     "N",
+     "NE",
+     "E",
+     "SE",
+     "SW",
+     "W",
+     "NW"
+    ],
+    "dirsM": [
+     "SE",
+     "SW",
+     "W"
+    ]
+   },
    "info": {
     "partner": "LCWM",
     "complexity": "Moderate",
@@ -184,7 +215,23 @@
    "lon": -85.4788,
    "acres": 11,
    "habitat": "Oak leaf litter",
-   "rx": null,
+   "rx": {
+    "dirs": [
+     "NE",
+     "E",
+     "SE",
+     "S",
+     "SW",
+     "W",
+     "NW"
+    ],
+    "dirsM": [
+     "NE",
+     "E",
+     "SE",
+     "NW"
+    ]
+   },
    "info": {
     "partner": "LCWM",
     "complexity": "Moderate",
@@ -205,7 +252,21 @@
    "lon": -85.3585,
    "acres": 6,
    "habitat": "Oak leaf litter",
-   "rx": null,
+   "rx": {
+    "dirs": [
+     "NE",
+     "E",
+     "SE",
+     "SW",
+     "W",
+     "NW"
+    ],
+    "dirsM": [
+     "NE",
+     "E",
+     "SE"
+    ]
+   },
    "info": {
     "partner": "LCWM",
     "complexity": "Moderate",
@@ -226,7 +287,14 @@
    "lon": -85.721222,
    "acres": 12,
    "habitat": "Short, warm season grasses primarily, some oak leaf litter, and pine straw",
-   "rx": null,
+   "rx": {
+    "dirs": [
+     "SW",
+     "W",
+     "NW"
+    ],
+    "dirsM": []
+   },
    "info": {
     "partner": "MNA",
     "complexity": "Moderate",
@@ -247,7 +315,17 @@
    "lon": -85.740101,
    "acres": 24,
    "habitat": "Oak leaf litter, pine straw",
-   "rx": null,
+   "rx": {
+    "dirs": [
+     "N",
+     "SW",
+     "W",
+     "NW"
+    ],
+    "dirsM": [
+     "N"
+    ]
+   },
    "info": {
     "partner": "MNA",
     "complexity": "Low",
@@ -268,7 +346,14 @@
    "lon": -86.118342,
    "acres": 12,
    "habitat": "Oak leaf litter, pine straw, tallgrass prairie, wetland grasses",
-   "rx": null,
+   "rx": {
+    "dirs": [
+     "S",
+     "SW",
+     "W"
+    ],
+    "dirsM": []
+   },
    "info": {
     "partner": "MNA",
     "complexity": "Low",
@@ -289,7 +374,17 @@
    "lon": -85.35886,
    "acres": 17,
    "habitat": "Primarily mxed grasses, some leaf litter",
-   "rx": null,
+   "rx": {
+    "dirs": [
+     "N",
+     "SW",
+     "W",
+     "NW"
+    ],
+    "dirsM": [
+     "N"
+    ]
+   },
    "info": {
     "partner": "MNA",
     "complexity": "Low",
@@ -307,6 +402,6 @@
   }
  ],
  "unlocated": [],
- "hash": "c3d8bd0df4e0",
- "changedAt": "2026-12-18T17:53:10.157Z"
+ "hash": "095169e4729e",
+ "changedAt": "2026-12-18T18:05:47.821Z"
 }
