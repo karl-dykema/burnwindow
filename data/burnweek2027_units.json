@@ -1,0 +1,312 @@
+{
+ "event": "burnweek2027",
+ "tab": "Burn Unit Descriptions (NEW)",
+ "units": [
+  {
+   "name": "Robinson Forest - East Units",
+   "lat": 43.02054,
+   "lon": -86.05122,
+   "acres": 26.5,
+   "habitat": "Oak / Maple Leaf Litter",
+   "rx": null,
+   "info": {
+    "partner": "OCPR",
+    "crew": "2026-12-08 00:00:00",
+    "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
+    "fuels": "Oak / Maple Leaf Litter",
+    "terrain": "Flat",
+    "breaks": "Roads + foot trails",
+    "planSubmitted": "N",
+    "locSource": "OSM: Robinson Forest Open Space — park-level, verify unit"
+   }
+  },
+  {
+   "name": "Connor Bayou - West Units",
+   "lat": 43.03615,
+   "lon": -86.11119,
+   "acres": null,
+   "habitat": "Oak Leaf Litter",
+   "rx": null,
+   "info": {
+    "partner": "OCPR",
+    "crew": "2026-12-08 00:00:00",
+    "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
+    "fuels": "Oak Leaf Litter",
+    "terrain": "Mostly flat, mild slopes along southwest burn breaks",
+    "breaks": "Mowed trails",
+    "planSubmitted": "N",
+    "locSource": "OSM: Connor Bayou County Park — park-level, verify unit"
+   }
+  },
+  {
+   "name": "Bur Oak West - North Units",
+   "lat": 43.0215,
+   "lon": -86.01892,
+   "acres": null,
+   "habitat": "Oak Leaf Litter",
+   "rx": null,
+   "info": {
+    "partner": "OCPR",
+    "crew": "2026-12-08 00:00:00",
+    "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
+    "fuels": "Oak Leaf Litter",
+    "terrain": "Mostly flat with some minor NW aspect slopes",
+    "breaks": "Mowed Trails",
+    "planSubmitted": "N",
+    "locSource": "OSM: Burr Oak Landing West Open Space — park-level, verify unit"
+   }
+  },
+  {
+   "name": "Johnson Street Forest - West Unit",
+   "lat": 43.01596,
+   "lon": -86.09378,
+   "acres": null,
+   "habitat": "Oak / Maple Leaf Litter",
+   "rx": null,
+   "info": {
+    "partner": "OCPR",
+    "crew": "2026-12-08 00:00:00",
+    "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
+    "fuels": "Oak / Maple Leaf Litter",
+    "planSubmitted": "N",
+    "locSource": "county park address 12401 Johnson St — park-level, verify unit"
+   }
+  },
+  {
+   "name": "Hiawatha Forest - Multiple",
+   "lat": 42.94664,
+   "lon": -86.19387,
+   "acres": null,
+   "habitat": "Mixed Hardwood / Connifer Litter",
+   "rx": null,
+   "info": {
+    "partner": "OCPR",
+    "crew": "2026-12-08 00:00:00",
+    "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
+    "fuels": "Mixed Hardwood / Connifer Litter",
+    "planSubmitted": "N",
+    "locSource": "OSM: Hiawatha Forest Open Space — park-level, verify unit"
+   }
+  },
+  {
+   "name": "Port Sheldon Natural Area - West Unit",
+   "lat": 42.87938,
+   "lon": -86.17177,
+   "acres": null,
+   "habitat": "Mixed Hardwood / Connifer Litter",
+   "rx": null,
+   "info": {
+    "partner": "OCPR",
+    "crew": "2026-12-08 00:00:00",
+    "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
+    "fuels": "Mixed Hardwood / Connifer Litter",
+    "planSubmitted": "N",
+    "locSource": "OSM: Port Sheldon Natural Area — park-level, verify unit"
+   }
+  },
+  {
+   "name": "Crockery Creek Natural Area",
+   "lat": 43.05085,
+   "lon": -86.07049,
+   "acres": null,
+   "habitat": "Mixed Grassland / Woodland",
+   "rx": null,
+   "info": {
+    "partner": "OCPR",
+    "crew": "2026-12-08 00:00:00",
+    "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
+    "fuels": "Mixed Grassland / Woodland",
+    "planSubmitted": "N",
+    "locSource": "OSM: Crockery Creek Natural Area — park-level, verify unit"
+   }
+  },
+  {
+   "name": "Upper Mactawa Natural Area",
+   "lat": 42.80057,
+   "lon": -85.98163,
+   "acres": null,
+   "habitat": "Warm Season Tall Grasses",
+   "rx": null,
+   "info": {
+    "partner": "OCPR",
+    "crew": "2026-12-08 00:00:00",
+    "equipment": "Hand tools, water backpacks, 2 ATV/UTV",
+    "fuels": "Warm Season Tall Grasses",
+    "planSubmitted": "N",
+    "locSource": "OSM: Upper Macatawa Natural Area — park-level, verify unit"
+   }
+  },
+  {
+   "name": "McDuffee Creek - North Forest",
+   "lat": 43.7616,
+   "lon": -85.7597,
+   "acres": 10,
+   "habitat": "Leaf litter - mixed",
+   "rx": null,
+   "info": {
+    "partner": "LCWM",
+    "complexity": "Moderate",
+    "crew": "8 - 12",
+    "equipment": "Hand tools, water backpacks, 2 ATV/UTV or engine",
+    "fuels": "Leaf litter - mixed",
+    "terrain": "Flat w/ some S-facing slope",
+    "breaks": "road, wetland edge, raked/blown line",
+    "county": "Newaygo",
+    "township": "Home",
+    "planSubmitted": "N",
+    "address": "11510 N Walnut Ave, Bitely, MI"
+   }
+  },
+  {
+   "name": "Upriver - North Forest",
+   "lat": 43.7998,
+   "lon": -85.7683,
+   "acres": 17,
+   "habitat": "Oak leaf litter",
+   "rx": null,
+   "info": {
+    "partner": "LCWM",
+    "complexity": "Moderate",
+    "crew": "8 - 12",
+    "equipment": "Hand tools, water backpacks, 2 ATV/UTV or engine",
+    "fuels": "Oak leaf litter",
+    "terrain": "Mostly flat",
+    "breaks": "wetland edge, mowed trails",
+    "county": "Newaygo",
+    "township": "Home",
+    "planSubmitted": "N",
+    "address": "13113 N Walnut Ave, Bitely, MI"
+   }
+  },
+  {
+   "name": "Brower Lake - South Forest",
+   "lat": 43.1273,
+   "lon": -85.4788,
+   "acres": 11,
+   "habitat": "Oak leaf litter",
+   "rx": null,
+   "info": {
+    "partner": "LCWM",
+    "complexity": "Moderate",
+    "crew": "8 - 12",
+    "equipment": "Hand tools, water backpacks, 2 ATV/UTV or engine",
+    "fuels": "Oak leaf litter",
+    "terrain": "Variable w/ steep SW slope",
+    "breaks": "foot trails, raked/blown line",
+    "county": "Kent",
+    "township": "Courtland",
+    "planSubmitted": "N",
+    "address": "8748 Je-Ne-Be Dr, Rockford, MI, 49341"
+   }
+  },
+  {
+   "name": "BD White - SW Forest",
+   "lat": 42.903,
+   "lon": -85.3585,
+   "acres": 6,
+   "habitat": "Oak leaf litter",
+   "rx": null,
+   "info": {
+    "partner": "LCWM",
+    "complexity": "Moderate",
+    "crew": "8 - 12",
+    "equipment": "Hand tools, water backpacks, 2 ATV/UTV or engine",
+    "fuels": "Oak leaf litter",
+    "terrain": "Steep W-facing slope",
+    "breaks": "Stream, road, raked/blown line",
+    "county": "Kent",
+    "township": "Lowell",
+    "planSubmitted": "N",
+    "address": "12589 36th St, Lowell, MI"
+   }
+  },
+  {
+   "name": "Newaygo Prairie - Middle Bowl",
+   "lat": 43.450449,
+   "lon": -85.721222,
+   "acres": 12,
+   "habitat": "Short, warm season grasses primarily, some oak leaf litter, and pine straw",
+   "rx": null,
+   "info": {
+    "partner": "MNA",
+    "complexity": "Moderate",
+    "crew": "12",
+    "equipment": "Hand tools, water packs, 2 ATV/UTV",
+    "fuels": "Short, warm season grasses primarily, some oak leaf litter, and pine straw",
+    "terrain": "Flat in the bowl with moderate slopes rising to the east and west",
+    "breaks": "Road, mowed and leaf blown lines",
+    "county": "Newaygo",
+    "township": "Brooks",
+    "planSubmitted": "N",
+    "address": "5600–5998 S Poplar Ave, Newaygo, MI 49337"
+   }
+  },
+  {
+   "name": "Karner Blue - Middle Savana",
+   "lat": 43.42773,
+   "lon": -85.740101,
+   "acres": 24,
+   "habitat": "Oak leaf litter, pine straw",
+   "rx": null,
+   "info": {
+    "partner": "MNA",
+    "complexity": "Low",
+    "crew": "2026-12-08 00:00:00",
+    "equipment": "Hand tools, water packs, 2 ATV/UTV",
+    "fuels": "Oak leaf litter, pine straw",
+    "terrain": "Flat",
+    "breaks": "Road, mowed and leaf blown lines",
+    "county": "Newaygo",
+    "township": "Brooks",
+    "planSubmitted": "N",
+    "address": "Approx. 6891 Spruce Ave Newaygo MI 49337"
+   }
+  },
+  {
+   "name": "Five Lakes - SW Prairie & Savanna",
+   "lat": 43.215982,
+   "lon": -86.118342,
+   "acres": 12,
+   "habitat": "Oak leaf litter, pine straw, tallgrass prairie, wetland grasses",
+   "rx": null,
+   "info": {
+    "partner": "MNA",
+    "complexity": "Low",
+    "crew": "2026-12-08 00:00:00",
+    "equipment": "Hand tools, water packs, 2 ATV/UTV",
+    "fuels": "Oak leaf litter, pine straw, tallgrass prairie, wetland grasses",
+    "terrain": "Slight rolling in parts",
+    "breaks": "Mowed and leaf blown",
+    "county": "Muskegon",
+    "township": "Egelston",
+    "planSubmitted": "N",
+    "address": "Approx. 5434-5238 Evanston Ave Muskegon MI 49442"
+   }
+  },
+  {
+   "name": "Dolan - Prairie/Savana Restoration",
+   "lat": 42.77827,
+   "lon": -85.35886,
+   "acres": 17,
+   "habitat": "Primarily mxed grasses, some leaf litter",
+   "rx": null,
+   "info": {
+    "partner": "MNA",
+    "complexity": "Low",
+    "crew": "2026-12-08 00:00:00",
+    "equipment": "Hand tools, water packs, 2 ATV/UTV",
+    "fuels": "Primarily mxed grasses, some leaf litter",
+    "terrain": "Gently rolling in parts",
+    "breaks": "Mowed and leaf blown",
+    "county": "Kent",
+    "township": "Bowne",
+    "planSubmitted": "N",
+    "locSource": "address (Census geocoder) — park-level, verify unit",
+    "address": "10350 Baker Ave SE, Alto, MI 49302"
+   }
+  }
+ ],
+ "unlocated": [],
+ "hash": "c3d8bd0df4e0",
+ "changedAt": "2026-12-18T17:53:10.157Z"
+}

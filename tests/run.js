@@ -231,6 +231,28 @@ console.log('\nPlanning-sheet converter (Burn Week workbook layout)');
 }
 
 // ─────────────────────────────────────────────────────────────────────────
+console.log('\nBurn Week sheet sync (sheet units merged with device extras)');
+{
+  const B = load(['mergeSheetUnits', 'LOCAL_UNIT_FIELDS']);
+  const sheet = [
+    { name: 'Upriver - North Forest', lat: 43.7998, lon: -85.7683, acres: 17, habitat: 'Oak leaf litter',
+      rx: { dirs: ['N', 'SW'], dirsM: ['SW'] }, info: { partner: 'LCWM' } },
+    { name: 'New Unit', lat: 43, lon: -85, acres: 5, rx: null, info: { partner: 'MNA' } },
+  ];
+  const local = [
+    { name: 'upriver - north forest', lat: 1, lon: 1, lastBurn: '2027-05-03', fuelType: 'O-1b',
+      rx: { rhMin: 30, dirs: ['E'] } },
+    { name: 'Removed From Sheet', lat: 2, lon: 2 },
+  ];
+  const m = B.mergeSheetUnits(sheet, local);
+  check('the sheet decides which units exist (removed unit dropped, new unit added)',
+    m.length === 2 && m[1].name === 'New Unit', m.map(u => u.name).join(' | '));
+  check('sheet wins on location and wind grades', m[0].lat === 43.7998 && m[0].rx.dirs.join() === 'N,SW' && m[0].rx.dirsM.join() === 'SW', JSON.stringify(m[0].rx));
+  check('device keeps its burn log date, fuel type and Rx numbers', m[0].lastBurn === '2027-05-03' && m[0].fuelType === 'O-1b' && m[0].rx.rhMin === 30);
+  check('no sheet data → no units (never the demo units)', B.mergeSheetUnits(undefined, local).length === 0);
+}
+
+// ─────────────────────────────────────────────────────────────────────────
 console.log('\nFBP fire behaviour vs cffdrs (flat ground; FMC 85, curing 80, PC 50)');
 {
   const B = load(['FBP_FUELS', 'computeSFC', 'computeFBP', 'rosClass', 'hfiClass']);

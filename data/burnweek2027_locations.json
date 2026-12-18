@@ -1,0 +1,74 @@
+{
+ "robinson forest east units": {
+  "lat": 43.02054,
+  "lon": -86.05122,
+  "source": "OSM: Robinson Forest Open Space — park-level, verify unit",
+  "name": "Robinson Forest - East Units",
+  "manual": true,
+  "at": "2026-12-18T17:53:08.551152+00:00"
+ },
+ "connor bayou west units": {
+  "lat": 43.03615,
+  "lon": -86.11119,
+  "source": "OSM: Connor Bayou County Park — park-level, verify unit",
+  "name": "Connor Bayou - West Units",
+  "manual": true,
+  "at": "2026-12-18T17:53:08.551152+00:00"
+ },
+ "bur oak west north units": {
+  "lat": 43.0215,
+  "lon": -86.01892,
+  "source": "OSM: Burr Oak Landing West Open Space — park-level, verify unit",
+  "name": "Bur Oak West - North Units",
+  "manual": true,
+  "at": "2026-12-18T17:53:08.551152+00:00"
+ },
+ "johnson street forest west unit": {
+  "lat": 43.01596,
+  "lon": -86.09378,
+  "source": "county park address 12401 Johnson St — park-level, verify unit",
+  "name": "Johnson Street Forest - West Unit",
+  "manual": true,
+  "at": "2026-12-18T17:53:08.551152+00:00"
+ },
+ "hiawatha forest multiple": {
+  "lat": 42.94664,
+  "lon": -86.19387,
+  "source": "OSM: Hiawatha Forest Open Space — park-level, verify unit",
+  "name": "Hiawatha Forest - Multiple",
+  "manual": true,
+  "at": "2026-12-18T17:53:08.551152+00:00"
+ },
+ "port sheldon natural area west unit": {
+  "lat": 42.87938,
+  "lon": -86.17177,
+  "source": "OSM: Port Sheldon Natural Area — park-level, verify unit",
+  "name": "Port Sheldon Natural Area - West Unit",
+  "manual": true,
+  "at": "2026-12-18T17:53:08.551152+00:00"
+ },
+ "crockery creek natural area": {
+  "lat": 43.05085,
+  "lon": -86.07049,
+  "source": "OSM: Crockery Creek Natural Area — park-level, verify unit",
+  "name": "Crockery Creek Natural Area",
+  "manual": true,
+  "at": "2026-12-18T17:53:08.551152+00:00"
+ },
+ "upper mactawa natural area": {
+  "lat": 42.80057,
+  "lon": -85.98163,
+  "source": "OSM: Upper Macatawa Natural Area — park-level, verify unit",
+  "name": "Upper Mactawa Natural Area",
+  "manual": true,
+  "at": "2026-12-18T17:53:08.551152+00:00"
+ },
+ "dolan prairie savana restoration": {
+  "lat": 42.77827,
+  "lon": -85.35886,
+  "source": "address (Census geocoder) — park-level, verify unit",
+  "name": "Dolan - Prairie/Savana Restoration",
+  "manual": true,
+  "at": "2026-12-18T17:53:08.551152+00:00"
+ }
+}

@@ -24,6 +24,7 @@ BurnWindow is an open-source, browser-based go/no-go decision support tool for p
 - **5-day forecast** — clickable forecast strip updates all FWI and FBP outputs for each forecast day
 - **5-day all-units window** — collapsible panel showing simultaneous prescription windows across all units for the full week; day-selector strip with colored status dots and hour counts; click any day to view hourly stacked bars and the intersection row
 - **Go/No-Go modal** — structured decision checklist with burn log
+- **Event mode** — `burnwindow.html?event=burnweek2027` (short link: `/burnweek/`) shows West Michigan Burn Week 2027: title banner, Legends Ranch home base, map markers ringed by partner org. Units sync automatically from the organisers' planning workbook: a GitHub Actions job (`.github/workflows/burnweek-sync.yml`, every ~10 min) pulls only its burn-unit tab, converts it, fills missing locations (`data/burnweek2027_locations.json`) and publishes `data/burnweek2027_units.json`; the page re-checks every 5 min and keeps a saved copy for offline use. Personal units are untouched.
 - **CSV import/export** — bulk unit management. Import also reads a planning-sheet layout as-is ("BURN UNIT NAME", "COORDINATES" as `lat, lon`, wind directions graded P/M/E under a two-row header), keeping partner, complexity, crew, fuels, terrain and burn breaks on the card
 - **State resource links** — quick access to state forestry, DNR, and fire permitting contacts
 - **Field view** — mobile-optimized layout for use on-site

@@ -832,6 +832,19 @@ body::before {
 
 /* ═══ MAP ════════════════════════════════════════════════════════════════ */
 #bwMap .leaflet-container { background: #1a1509; }
+.event-banner { border:1px solid rgba(212,120,14,.45); border-left:4px solid var(--amber); background:linear-gradient(90deg,rgba(212,120,14,.14),rgba(212,120,14,.02)); border-radius:3px; padding:10px 14px; margin:0 0 14px; }
+.eb-title { font-family:'Oswald',var(--mono),sans-serif; font-size:22px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:var(--amber2); line-height:1.15; }
+.eb-meta { font-family:var(--mono); font-size:12px; color:var(--muted); margin-top:3px; display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; }
+.eb-orgs { display:inline-flex; gap:10px; }
+.eb-sync { display:block; font-size:11px; color:var(--muted2); }
+.eb-sync a { color:var(--amber2); }
+/* Event units come from the planning sheet: no adding/removing on a device */
+body.event-mode .add-unit, body.event-mode .fc-sbtn.danger { display:none; }
+.event-sheet-note { display:none; font-family:var(--mono); font-size:11px; color:var(--muted2); padding:10px 0 0; }
+body.event-mode .event-sheet-note { display:block; }
+.eb-org { display:inline-flex; align-items:center; gap:5px; color:var(--text); }
+.eb-org i { width:10px; height:10px; border-radius:50%; display:inline-block; }
+@media (max-width:600px){ .eb-title{font-size:18px} }
 .map-legend {
   position: absolute; bottom: 12px; right: 12px; z-index: 800;
   background: rgba(14,12,8,.88); border: 1px solid var(--border2);
@@ -1427,7 +1440,8 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
   <div style="position:relative;">
     <div id="bwMap" style="height:380px;border:1px solid var(--border2);border-radius:3px;"></div>
     <div class="map-legend">
-      <div class="map-leg-item"><span class="map-leg-dot" style="background:#d4780e"></span>Burn Unit</div>
+      <div class="map-leg-item"><span class="map-leg-dot" style="background:#d4780e"></span>Burn Unit (fill = Rx status)</div>
+      <div id="mapOrgLegend" style="display:contents"></div>
       <div class="map-leg-item"><span class="map-leg-dot" style="background:#c94030"></span>Active Fire</div>
       <div class="map-leg-item"><span class="map-leg-bbox"></span>Detection Area</div>
     </div>
@@ -1500,6 +1514,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
 <div class="sec-div" style="margin-top:10px;"><span class="sec-div-label">Burn Units</span><div class="sec-div-line"></div></div>
 <div class="units-grid" id="unitsGrid"></div>
 <div style="padding:10px 0 0;"><div class="add-unit" onclick="openModal()"><span style="font-size:20px">＋</span> Add Burn Unit</div></div>
+<div class="event-sheet-note">Burn units come from the burn week planning sheet and update automatically. To add, remove or change a unit (name, location, wind directions), edit the sheet.</div>
 
 
 
@@ -1867,9 +1882,115 @@ function wxNowIdx(wx){
 
 const wxEmoji=c=>{if(c==0)return'☀️';if(c<=2)return'🌤️';if(c<=3)return'☁️';if(c<=48)return'🌫️';if(c<=55)return'🌦️';if(c<=65)return'🌧️';if(c<=75)return'🌨️';if(c<=82)return'🌧️';if(c<=86)return'❄️';if(c<=99)return'⛈️';return'🌡️';}
 
+// ═══ EVENT MODE ══════════════════════════════════════════════════════════
+// burnwindow.html?event=<id> (or /burnweek/) opens an event: its title, home
+// base, and a unit list synced from the organisers' planning sheet. Event
+// units are kept under their own localStorage key, so a person's everyday
+// units are never touched. The sheet owns each unit's name, location,
+// acres, fuels and wind grades; this device keeps only its own extras
+// (burn log dates, FBP fuel type, Rx number overrides).
+const EVENTS={
+  burnweek2027:{
+    title:'West Michigan Burn Week 2027',
+    dates:'May 2–8, 2027',
+    base:{name:'Legends Ranch — home base', lat:43.73987, lon:-85.83913},
+    orgs:{
+      OCPR:{name:'Ottawa County Parks', color:'#4aa3df'},
+      LCWM:{name:'Land Conservancy of West Michigan', color:'#b07cd8'},
+      MNA: {name:'Michigan Nature Association', color:'#e8e2d0'},
+    },
+    // Units come live from the planning workbook: a GitHub Actions job
+    // (.github/workflows/burnweek-sync.yml) pulls its burn-unit tab every
+    // ~10 min and publishes it here. Nothing is typed into the app.
+    unitsUrl:'data/burnweek2027_units.json',
+    planningSheet:'Burn Unit Descriptions (NEW)',
+  },
+};
+const EVENT_ID=(()=>{ try{ const id=new URLSearchParams(location.search).get('event'); return id&&EVENTS[id]?id:null; }catch(e){ return null; } })();
+const EVENT=EVENT_ID?EVENTS[EVENT_ID]:null;
+const UNITS_KEY=EVENT?('bw_units_'+EVENT_ID):'bw_units';
+const EVENT_SHEET_KEY=EVENT?('bw_sheet_'+EVENT_ID):null;   // last synced sheet JSON
+const EVENT_SYNC_MS=5*60*1000;                             // app re-checks every 5 min
+
+// Merge the sheet's units with this device's extras (matched by name)
+const LOCAL_UNIT_FIELDS=['lastBurn','fuelType','slope','curing','burnOkWithSnow'];
+function mergeSheetUnits(sheetUnits, localUnits){
+  const byName={}; (localUnits||[]).forEach(u=>{ byName[u.name.trim().toLowerCase()]=u; });
+  return (sheetUnits||[]).map(su=>{
+    const lu=byName[su.name.trim().toLowerCase()]||{};
+    const u={ name:su.name, lat:su.lat, lon:su.lon, acres:su.acres, habitat:su.habitat||'', info:su.info||null, dirOverride:null, fromSheet:true };
+    LOCAL_UNIT_FIELDS.forEach(k=>{ if(lu[k]!=null) u[k]=lu[k]; });
+    const rx={...(lu.rx||{})}; delete rx.dirs; delete rx.dirsM;      // device's Rx numbers…
+    if(su.rx?.dirs){ rx.dirs=su.rx.dirs; if(su.rx.dirsM?.length) rx.dirsM=su.rx.dirsM; }  // …sheet's wind grades
+    u.rx=Object.keys(rx).length?rx:null;
+    return u;
+  });
+}
+function eventSheet(){ try{ return JSON.parse(localStorage.getItem(EVENT_SHEET_KEY)||'null'); }catch(e){ return null; } }
+let _eventSyncBusy=false;
+async function syncEventUnits(){
+  if(!EVENT||_eventSyncBusy) return;
+  _eventSyncBusy=true;
+  const st=document.getElementById('ebSync'); if(st) st.textContent='⟳ checking sheet…';
+  try{
+    const base=location.protocol==='file:'?'https://karl-dykema.github.io/burnwindow/':'';
+    const r=await fetch(base+EVENT.unitsUrl+'?t='+Date.now(),{cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    if(!Array.isArray(d.units)) throw new Error('bad unit file');
+    const prev=eventSheet();
+    localStorage.setItem(EVENT_SHEET_KEY, JSON.stringify({...d, fetchedAt:Date.now()}));
+    if(!prev||prev.hash!==d.hash||units.length!==d.units.length){
+      units=mergeSheetUnits(d.units, units);
+      localStorage.setItem(UNITS_KEY, JSON.stringify(units));
+      renderUnits();
+    }
+  }catch(e){
+    console.warn('[event] sheet sync failed:', e.message);
+    const c=eventSheet(); if(c) c.error=e.message, localStorage.setItem(EVENT_SHEET_KEY, JSON.stringify(c));
+  }finally{ _eventSyncBusy=false; updateEventStatus(); }
+}
+function agoText(t){ if(!t) return '—'; const m=Math.round((Date.now()-t)/60000); return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'; }
+function updateEventStatus(){
+  const el=document.getElementById('ebSync'); if(!el||!EVENT) return;
+  const d=eventSheet();
+  if(!d){ el.innerHTML='⚠ units not loaded yet — <a href="#" onclick="syncEventUnits();return false">retry</a>'; return; }
+  const un=(d.unlocated||[]);
+  el.innerHTML='📋 '+d.units.length+' units from the planning sheet'
+    +' · sheet last changed '+agoText(Date.parse(d.changedAt))
+    +' · checked '+agoText(d.fetchedAt)+(d.error?' <span style="color:var(--marginal)">(offline — showing saved copy)</span>':'')
+    +' · <a href="#" onclick="syncEventUnits();return false">⟳ refresh</a>'
+    +(un.length?'<div style="color:var(--marginal);margin-top:3px">⚠ No location yet for: '+un.map(escHtml).join(', ')+' — add COORDINATES ("lat, lon") in the planning sheet</div>':'');
+}
+
+// Org colours for the map and cards: event orgs first, then a fixed palette
+// in order of first appearance (works for any imported planning sheet).
+const ORG_PALETTE=['#4aa3df','#b07cd8','#e8e2d0','#3fc1a5','#e86fa6','#9fd356'];
+function orgList(){
+  const seen=[];
+  (typeof units!=='undefined'?units:[]).forEach(u=>{ const p=u.info?.partner; if(p&&!seen.includes(p)) seen.push(p); });
+  return seen.map((p,i)=>({ id:p, name:EVENT?.orgs?.[p]?.name||p,
+    color:EVENT?.orgs?.[p]?.color||ORG_PALETTE[i%ORG_PALETTE.length] }));
+}
+function applyEventChrome(){
+  if(!EVENT) return;
+  document.title=EVENT.title+' — BurnWindow';
+  const sub=document.querySelector('.bw-sub'); if(sub) sub.textContent=EVENT.title;
+  const tb=document.querySelector('.topbar'); if(!tb||document.getElementById('eventBanner')) return;
+  const b=document.createElement('div'); b.id='eventBanner'; b.className='event-banner';
+  const orgs=Object.entries(EVENT.orgs||{}).map(([id,o])=>`<span class="eb-org"><i style="background:${o.color}"></i>${escHtml(id)}</span>`).join('');
+  b.innerHTML=`<div class="eb-title">🔥 ${escHtml(EVENT.title)}</div>`
+    +`<div class="eb-meta">${escHtml(EVENT.dates)}${EVENT.base?' · ⌂ '+escHtml(EVENT.base.name.replace(/ — home base$/,''))+' (home base)':''}<span class="eb-orgs">${orgs}</span></div>`
+    +`<div class="eb-meta eb-sync" id="ebSync"></div>`;
+  tb.insertAdjacentElement('afterend',b);
+  document.body.classList.add('event-mode');
+  updateEventStatus();
+}
+function orgColor(unit){ const p=unit?.info?.partner; return p?(orgList().find(o=>o.id===p)?.color||null):null; }
+
 // ═══ UNITS DATA ══════════════════════════════════════════════════════════
 let editIdx=-1;
-let units=JSON.parse(localStorage.getItem('bw_units')||'null')||[
+let units=EVENT?mergeSheetUnits(eventSheet()?.units, JSON.parse(localStorage.getItem(UNITS_KEY)||'[]')):JSON.parse(localStorage.getItem(UNITS_KEY)||'null')||[
   {
     name:'TX Panhandle — Dry Reference',
     lat:35.1983, lon:-101.8313,
@@ -3946,18 +4067,38 @@ function updateMapUnits(){
     const statusEl=document.getElementById('acc'+i);
     const status=statusEl?[...statusEl.classList].find(c=>['in','marginal','out'].includes(c))||'loading':'loading';
     const color={in:'#5eb85e',marginal:'#c89420',out:'#c94030',loading:'#d4780e'}[status]||'#d4780e';
-    const icon=L.divIcon({
+    // Fill = Rx status; ring = organisation (when units carry a partner)
+    const ring=orgColor(unit);
+    const icon=ring?L.divIcon({
+      className:'',
+      html:`<div style="width:18px;height:18px;background:${color};border:4px solid ${ring};border-radius:50%;box-shadow:0 0 0 1px #000a,0 0 8px ${color}88"></div>`,
+      iconSize:[18,18], iconAnchor:[9,9]
+    }):L.divIcon({
       className:'',
       html:`<div style="width:14px;height:14px;background:${color};border:2px solid rgba(255,255,255,.5);border-radius:50%;box-shadow:0 0 8px ${color}88"></div>`,
       iconSize:[14,14], iconAnchor:[7,7]
     });
+    const org=unit.info?.partner?(orgList().find(o=>o.id===unit.info.partner)?.name||unit.info.partner):'';
     const marker=L.marker([unit.lat,unit.lon],{icon})
       .addTo(map)
-      .bindPopup(`<div style="font-family:monospace;font-size:12px;color:#111"><strong>${unit.name}</strong><br>${unit.acres||'?'} ac<br>${unit.habitat||''}</div>`)
+      .bindPopup(`<div style="font-family:monospace;font-size:12px;color:#111"><strong>${escHtml(unit.name)}</strong>${org?'<br>'+escHtml(org):''}<br>${unit.acres||'?'} ac<br>${escHtml(unit.habitat||'')}${unit.info?.locSource?'<br><em>location approx. ('+escHtml(unit.info.locSource)+')</em>':''}</div>`)
       .on('click',()=>document.getElementById('card'+i)?.scrollIntoView({behavior:'smooth',block:'center'}));
     mapMarkers.push(marker);
     bounds.push([unit.lat,unit.lon]);
   });
+  if(EVENT?.base){
+    const b=EVENT.base;
+    const hm=L.marker([b.lat,b.lon],{icon:L.divIcon({className:'',
+      html:'<div style="width:24px;height:24px;background:#d4780e;border:2px solid #fff;border-radius:4px;color:#111;font:bold 15px/20px sans-serif;text-align:center;box-shadow:0 0 10px #d4780e">⌂</div>',
+      iconSize:[24,24], iconAnchor:[12,12]})}).addTo(map).bindPopup(`<div style="font-family:monospace;font-size:12px;color:#111"><strong>${escHtml(b.name)}</strong></div>`);
+    mapMarkers.push(hm); bounds.push([b.lat,b.lon]);
+  }
+  const leg=document.getElementById('mapOrgLegend');
+  if(leg){
+    const orgs=orgList();
+    leg.innerHTML=(EVENT?.base?'<div class="map-leg-item"><span class="map-leg-dot" style="background:#d4780e;border-radius:2px;outline:1px solid #fff"></span>Home base</div>':'')
+      +orgs.map(o=>`<div class="map-leg-item"><span class="map-leg-dot" style="background:transparent;border:3px solid ${o.color};width:12px;height:12px"></span>${escHtml(o.id)}</div>`).join('');
+  }
   if(bounds.length) map.fitBounds(bounds,{padding:[40,40],maxZoom:12});
   updateMapBbox();
 }
@@ -10633,7 +10774,7 @@ function renderUnits(){
           ${unit.acres?`<span class="uc-tag acres">⬛ ${unit.acres} acres</span>`:''}
           ${unit.lastBurn?`<span class="uc-tag" title="Last recorded burn">🔥 last burn ${formatDate(unit.lastBurn)}<span style="color:var(--muted2);margin-left:5px;font-size:11px">(${burnAge(unit.lastBurn)})</span></span>`:'<span class="uc-tag" style="color:var(--out)">⚠ no burn record</span>'}
           ${unit.habitat?`<span class="uc-tag" style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(unit.habitat)}</span>`:''}
-          ${unit.info?`<span class="uc-tag" title="${escHtml([unit.info.terrain&&'Terrain: '+unit.info.terrain, unit.info.breaks&&'Breaks: '+unit.info.breaks, unit.info.equipment&&'Equipment: '+unit.info.equipment, unit.info.county&&unit.info.county.trim()+' County'+(unit.info.township?', '+unit.info.township.trim()+' Twp':''), unit.info.planSubmitted&&'Burn plan submitted: '+unit.info.planSubmitted].filter(Boolean).join('\n'))}">${escHtml([unit.info.partner, unit.info.complexity&&unit.info.complexity+' complexity', unit.info.crew&&'crew '+unit.info.crew].filter(Boolean).join(' · '))}</span>`:''}
+          ${unit.info?`<span class="uc-tag" style="${orgColor(unit)?'border-left:3px solid '+orgColor(unit):''}" title="${escHtml([unit.info.terrain&&'Terrain: '+unit.info.terrain, unit.info.breaks&&'Breaks: '+unit.info.breaks, unit.info.equipment&&'Equipment: '+unit.info.equipment, unit.info.county&&unit.info.county.trim()+' County'+(unit.info.township?', '+unit.info.township.trim()+' Twp':''), unit.info.planSubmitted&&'Burn plan submitted: '+unit.info.planSubmitted].filter(Boolean).join('\n'))}">${escHtml([unit.info.partner, unit.info.complexity&&unit.info.complexity+' complexity', unit.info.crew&&'crew '+unit.info.crew].filter(Boolean).join(' · '))}</span>`:''}
           <span id="snowTag${i}" style="flex-basis:100%;display:flex;flex-direction:column;gap:3px;"></span>
         </div>
         <div class="uc-rx-summary" id="rxsum${i}">${buildRxSummary(unit)}</div>
@@ -11370,7 +11511,7 @@ function confirmCsvImport(){
       ...(r.info ? { info: r.info } : {}),
     });
   });
-  localStorage.setItem('bw_units', JSON.stringify(units));
+  localStorage.setItem(UNITS_KEY, JSON.stringify(units));
   closeModal();
   renderUnits();
   // Reset CSV state
@@ -11408,7 +11549,7 @@ function saveUnit(){
     || prevUnit.lon !== lon;
 
   if(isEdit) units[editIdx] = u; else units.push(u);
-  localStorage.setItem('bw_units', JSON.stringify(units));
+  localStorage.setItem(UNITS_KEY, JSON.stringify(units));
   closeModal();
 
   if(coordsChanged){
@@ -11423,7 +11564,7 @@ function saveUnit(){
 function delUnit(i){
   if(!confirm(`Remove "${units[i].name}"?`))return;
   units.splice(i,1);
-  localStorage.setItem('bw_units',JSON.stringify(units));
+  localStorage.setItem(UNITS_KEY,JSON.stringify(units));
   renderUnits();
 }
 
@@ -11684,7 +11825,7 @@ function saveBurnLog(){
   // Update lastBurn date if this is newest
   if(units[logUnitIdx]){
     const cur=units[logUnitIdx].lastBurn;
-    if(!cur||date>cur){ units[logUnitIdx].lastBurn=date; localStorage.setItem('bw_units',JSON.stringify(units)); }
+    if(!cur||date>cur){ units[logUnitIdx].lastBurn=date; localStorage.setItem(UNITS_KEY,JSON.stringify(units)); }
   }
   renderLogEntries(logUnitIdx);
   document.getElementById('lAcres').value='';
@@ -11971,7 +12112,14 @@ function toggleDaylight(){
 
 
 loadGlobalRx();
+applyEventChrome();
 renderUnits();
+if(EVENT){
+  syncEventUnits();
+  setInterval(()=>{ if(!document.hidden) syncEventUnits(); }, EVENT_SYNC_MS);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&Date.now()-(eventSheet()?.fetchedAt||0)>EVENT_SYNC_MS) syncEventUnits(); });
+  setInterval(updateEventStatus, 60000);
+}
 detectStateAndRenderLinks();
 // Update map markers after units render (slight delay for status colors)
 setTimeout(updateMapUnits, 2500);
