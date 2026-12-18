@@ -899,7 +899,8 @@ body.event-mode .event-sheet-note { display:block; }
 body.event-mode .std-only { display:none !important; }
 /* "How the verdict works" flowchart (event page only) */
 .rx-flow { display:none; max-width:640px; margin:26px auto 10px; padding:0 4px; font-family:var(--mono); font-size:14px; line-height:1.5; color:var(--muted); }
-body.event-mode .rx-flow { display:block; }
+body.event-mode .rx-flow { display:grid; grid-template-columns:1fr; gap:30px; }
+@media (min-width:1000px){ .rx-flow { max-width:1240px !important; } body.event-mode .rx-flow { grid-template-columns:1fr 1fr; gap:36px; align-items:start; } }
 .rf-title { color:var(--amber2); text-transform:uppercase; letter-spacing:1.5px; font-size:13px; margin-bottom:12px; text-align:center; }
 .rf-step { border:1px solid var(--border2); border-radius:8px; padding:10px 12px; background:rgba(255,255,255,.02); }
 .rf-step b { color:var(--text); font-weight:600; }
@@ -2131,7 +2132,7 @@ function renderRxFlow(){
   const rx=getRx();
   const step=(n,head,body)=>`<div class="rf-step"><div class="rf-head"><span class="rf-num">${n}</span>${head}</div>${body}</div>`;
   const arrow='<div class="rf-arrow">↓</div>';
-  el.innerHTML=`<div class="rf-title">How the verdict works</div>`
+  el.innerHTML=`<div class="rf-col"><div class="rf-title">How the verdict works</div>`
     +step(1,'📋 Unit','Location and wind directions from the sheet.')
     +arrow
     +step(2,'🌤 Weather','Hourly forecast, checked against the nearest station.')
@@ -2149,7 +2150,7 @@ function renderRxFlow(){
       +`<div class="rf-v out"><div class="rf-vh">OUT</div>A limit broken, Excluded wind, or Red Flag.</div>`
     +`</div>`
     +`<div class="rf-note">Fire-danger numbers are for context only. Confirm on site.</div>`
-    +`<div class="rf-title" style="margin-top:30px">Where the fuel numbers come from</div>`
+    +`</div><div class="rf-col"><div class="rf-title">Where the fuel numbers come from</div>`
     +step('🌤','Weather in','Forecast temp, RH, wind and rain, plus the last few months of weather for that spot.')
     +arrow
     +`<div class="rf-out2">`
@@ -2168,7 +2169,7 @@ function renderRxFlow(){
     +`</div>`
     +arrow
     +`<div class="rf-scale"><span class="fm-wet">wet</span><span class="fwi-low">damp</span><span class="fwi-moderate">dry</span><span class="fwi-high">very dry</span><span class="fwi-extreme">critical</span></div>`
-    +`<div class="rf-note">Estimated from weather, not measured fuel sticks. Treat as a guide.</div>`;
+    +`<div class="rf-note">Estimated from weather, not measured fuel sticks. Treat as a guide.</div></div>`;
 }
 // Long unit names ("Robinson Forest - East Units") show as a main name with
 // a smaller second line, instead of being cut off with "…".
