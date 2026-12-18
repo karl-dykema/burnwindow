@@ -1830,6 +1830,35 @@ const DIRS=['N','NE','E','SE','S','SW','W','NW'];
 const CACHE_TTL=2*60*60*1000;
 const degToDir=d=>DIRS[Math.round(((d||0)+360)%360/45)%8];
 const fmtH=h=>{const ap=h>=12?'PM':'AM';return(h%12||12)+ap;}
+// HTML-escape user-entered text (unit names, habitat) before putting it in innerHTML.
+const escHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+
+// ── Unit-local time ──────────────────────────────────────────────────────
+// Open-Meteo returns every hourly/daily time in the UNIT's local time
+// (timezone=auto). "Today" and "this hour" must be read in that same zone —
+// not the browser's, and never UTC via toISOString(), which rolls over to
+// tomorrow at 7 PM Eastern / 4 PM Pacific.
+function browserLocalDate(d){
+  d=d||new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function wxLocalNow(wx){
+  const off=wx?.utc_offset_seconds;
+  if(off!=null){
+    const t=new Date(Date.now()+off*1000);
+    return {date:t.toISOString().slice(0,10), hour:t.getUTCHours()};
+  }
+  const n=new Date();
+  return {date:browserLocalDate(n), hour:n.getHours()};
+}
+// Index into wx.hourly.time for the unit's current local hour (-1 if absent)
+function wxNowIdx(wx){
+  const {date,hour}=wxLocalNow(wx);
+  const times=wx?.hourly?.time||[];
+  const i=times.indexOf(date+'T'+String(hour).padStart(2,'0')+':00');
+  return i>=0?i:times.findIndex(t=>t.startsWith(date));
+}
+
 const wxEmoji=c=>{if(c==0)return'☀️';if(c<=2)return'🌤️';if(c<=3)return'☁️';if(c<=48)return'🌫️';if(c<=55)return'🌦️';if(c<=65)return'🌧️';if(c<=75)return'🌨️';if(c<=82)return'🌧️';if(c<=86)return'❄️';if(c<=99)return'⛈️';return'🌡️';}
 
 // ═══ UNITS DATA ══════════════════════════════════════════════════════════
@@ -1953,16 +1982,60 @@ function cclear(){
 }
 
 // ═══ API CALLS ════════════════════════════════════════════════════════════
+// ── Unit guard ───────────────────────────────────────────────────────────
+// Open-Meteo labels every field's unit in hourly_units / daily_units /
+// current_units, and with imperial request params it returns heights in FEET
+// and snowfall in INCHES. The rest of the app expects: °F, mph, inches of
+// rain, metres for boundary-layer height and snow depth, cm of snowfall.
+// normalizeWxUnits converts from whatever the response actually says into
+// those, and throws on a unit it does not recognise — a loud failure beats a
+// silently wrong number on a go/no-go card.
+const WX_UNIT_CONV={
+  temp:  {'°F':v=>v,'°C':v=>v*9/5+32},
+  wind:  {'mp/h':v=>v,'mph':v=>v,'km/h':v=>v*0.621371,'m/s':v=>v*2.236936,'kn':v=>v*1.150779},
+  rainIn:{'inch':v=>v,'mm':v=>v/25.4},
+  lenM:  {'m':v=>v,'ft':v=>v*0.3048},
+  snowCm:{'cm':v=>v,'inch':v=>v*2.54,'mm':v=>v/10},
+  pct:   {'%':v=>v},
+};
+const WX_FIELD_KIND={
+  temperature_2m:'temp',temperature_2m_max:'temp',temperature_2m_min:'temp',
+  wind_speed_10m:'wind',wind_gusts_10m:'wind',wind_speed_80m:'wind',wind_speed_10m_max:'wind',
+  precipitation:'rainIn',precipitation_sum:'rainIn',
+  boundary_layer_height:'lenM',snow_depth:'lenM',
+  snowfall_sum:'snowCm',
+  relative_humidity_2m:'pct',relative_humidity_2m_mean:'pct',relative_humidity_2m_min:'pct',
+  precipitation_probability:'pct',precipitation_probability_max:'pct',
+};
+function normalizeWxUnits(d){
+  if(!d||d._unitsNormalized) return d;
+  for(const [block,unitsKey] of [['current','current_units'],['hourly','hourly_units'],['daily','daily_units']]){
+    const data=d[block], units=d[unitsKey];
+    if(!data||!units) continue;
+    for(const [field,kind] of Object.entries(WX_FIELD_KIND)){
+      if(data[field]==null) continue;
+      const u=units[field];
+      const conv=WX_UNIT_CONV[kind][u];
+      if(!conv) throw new Error(`Weather data arrived in an unexpected unit (${field}: "${u}")`);
+      data[field]=Array.isArray(data[field])?data[field].map(v=>v==null?v:conv(v)):conv(data[field]);
+    }
+  }
+  d._unitsNormalized=true;
+  return d;
+}
+
 async function fetchWeather(lat,lon){
-  const k=`wx8_${lat}_${lon}`;  // wx8: snowfall → snowfall_sum (correct field name)
+  // wx9: units normalised by normalizeWxUnits before caching; adds hourly
+  // precipitation and 92 past days for the FWI/KBDI chains.
+  const k=`wx9_${lat}_${lon}`;
   const c=cget(k);if(c)return c;
   const url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`+
     `&current=temperature_2m,wind_speed_10m,wind_direction_10m,relative_humidity_2m,precipitation_probability`+
-    `&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,precipitation_probability,`+
-    `boundary_layer_height,wind_speed_80m,snow_depth`+ // snow_depth in meters; pressure-level vars removed (Haines dropped)
+    `&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,precipitation_probability,precipitation,`+
+    `boundary_layer_height,wind_speed_80m,snow_depth`+ // heights/snow depth normalised to metres by normalizeWxUnits
     `&daily=temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_direction_10m_dominant,precipitation_sum,`+
     `precipitation_probability_max,relative_humidity_2m_mean,relative_humidity_2m_min,weather_code,snowfall_sum`+
-    `&wind_speed_unit=mph&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=auto&forecast_days=7&past_days=60`;
+    `&wind_speed_unit=mph&temperature_unit=fahrenheit&precipitation_unit=inch&timezone=auto&forecast_days=7&past_days=92`;
   async function _doFetch(attempt){
     const ctrl=new AbortController(); const _t=setTimeout(()=>ctrl.abort(),30000);
     let r; try{ r=await fetch(url,{signal:ctrl.signal}); }finally{ clearTimeout(_t); }
@@ -1971,7 +2044,7 @@ async function fetchWeather(lat,lon){
       return _doFetch(attempt+1);
     }
     if(!r.ok)throw new Error(`Weather fetch failed (HTTP ${r.status})`);
-    const d=await r.json();cset(k,d);return d;
+    const d=normalizeWxUnits(await r.json());cset(k,d);return d;
   }
   try{ return await _doFetch(1); }catch(e){
     const stale=cget_stale(k);
@@ -2018,9 +2091,9 @@ function evalHour(rh, wind, gust, windDirDeg, temp, precip, rx, dirOverride){
   return 'in';
 }
 
-// Get today's hourly indices
-function todayHourlyIndices(hourlyTimes){
-  const today=new Date().toISOString().split('T')[0];
+// Get today's hourly indices (today = the unit's local date — see wxLocalNow)
+function todayHourlyIndices(hourlyTimes, wx){
+  const today=wxLocalNow(wx).date;
   const out=[];
   (hourlyTimes||[]).forEach((t,i)=>{
     if(t.startsWith(today))out.push({i,h:parseInt(t.split('T')[1])});
@@ -2032,7 +2105,7 @@ function todayHourlyIndices(hourlyTimes){
 function buildHourlyBar(wx, rx, dirOverride){
   const {temperature_2m:T,wind_speed_10m:W,wind_gusts_10m:G,wind_direction_10m:WD,relative_humidity_2m:RH,precipitation_probability:P,time}=wx.hourly;
   const idxMap={};
-  todayHourlyIndices(time).forEach(({i,h})=>idxMap[h]=i);
+  todayHourlyIndices(time, wx).forEach(({i,h})=>idxMap[h]=i);
 
   const cells=[];
   for(let h=0;h<24;h++){
@@ -2083,10 +2156,7 @@ function isDaySnow(D,fi){
 // Current snow depth in inches from hourly data at the current hour
 function getSnowDepthIn(wx){
   if(!wx.hourly?.snow_depth) return 0;
-  const _n=new Date();
-  const todayStr=`${_n.getFullYear()}-${String(_n.getMonth()+1).padStart(2,'0')}-${String(_n.getDate()).padStart(2,'0')}`;
-  const todayIdx=wx.hourly.time.findIndex(t=>t.startsWith(todayStr));
-  const hIdx=todayIdx>=0?todayIdx+_n.getHours():-1;
+  const hIdx=wxNowIdx(wx);
   if(hIdx<0||hIdx>=wx.hourly.snow_depth.length) return 0;
   return Math.round((wx.hourly.snow_depth[hIdx]||0)*39.3701*10)/10;
 }
@@ -2105,7 +2175,7 @@ function getSnowInfoForDay(wx,fi){
   const D=wx.daily;
   const currentDepthIn=getSnowDepthIn(wx);
   const forecastDepthIn=getSnowDepthAtNoon(wx,D.time[fi]);
-  // Open-Meteo daily snowfall_sum is always in cm regardless of precipitation_unit
+  // snowfall_sum is normalised to cm by normalizeWxUnits (the API sends inches)
   const snowfallIn=Math.round((D.snowfall_sum?.[fi]||0)*0.3937*10)/10;
   const netChangeIn=Math.round((forecastDepthIn-currentDepthIn)*10)/10;
   // Degree-day melt estimate for day fi (melt factor 3 mm/°C/day, base 0°C)
@@ -2232,47 +2302,49 @@ function fmClass(fm, type){
 // localStorage key for persisting KBDI per location
 function kbdiStorageKey(lat, lon){ return 'bw_kbdi_'+Math.round(lat*100)+'_'+Math.round(lon*100); }
 
-// stepKBDI — advance KBDI one day
-// prevQ=prior value, tMaxF=daily max temp °F, precipIn=daily precip inches
-// mapIn=mean annual precip inches (default 34 for W. Michigan)
-function stepKBDI(prevQ, tMaxF, precipIn, mapIn){
+// stepKBDI — advance KBDI one day (Keetch & Byram 1968, imperial form).
+// prevQ=prior value, tMaxF=daily max temp °F, precipIn=daily precip inches,
+// spellIn=rain already accumulated in the current consecutive-rain spell,
+// mapIn=mean annual precip inches (default 34 for W. Michigan).
+// Net rain: only the part of a rain spell above the first 0.20" counts, and
+// it is subtracted before the day's drying. Returns {Q, spellIn}.
+function stepKBDI(prevQ, tMaxF, precipIn, spellIn, mapIn){
   mapIn = mapIn || 34;
-  let Q = prevQ;
+  let Q = prevQ, spell = 0;
+  if(precipIn > 0){
+    const before = spellIn || 0;
+    spell = before + precipIn;
+    const net = Math.max(0, spell - 0.2) - Math.max(0, before - 0.2);
+    Q = Math.max(0, Q - 100 * net);
+  }
   if(tMaxF > 50){
     const dQ = ((800-Q)*(0.968*Math.exp(0.0486*tMaxF)-8.30))
                / (1+10.88*Math.exp(-0.0441*mapIn)) * 0.001;
     Q = Math.min(800, Q + Math.max(0, dQ));
   }
-  if(precipIn > 0.2) Q = Math.max(0, Q - (precipIn - 0.2) * 100);
-  return Math.round(Q);
+  return {Q, spellIn: spell};
 }
 
-// computeKBDIFromForecast — walks Open-Meteo daily data from last stored value.
-// Returns today's KBDI estimate, storing the result for next run.
-function computeKBDIFromForecast(lat, lon, daily){
-  const today = new Date().toISOString().split('T')[0];
-  const key   = kbdiStorageKey(lat, lon);
-  let stored  = null;
-  try{ stored = JSON.parse(localStorage.getItem(key)); }catch(e){}
+// KBDI start value for the stateless walk. ~92 days of history is not enough
+// to fully spin KBDI up from scratch, so this stays a rough estimate.
+const KBDI_START = 50;
 
-  // If we already computed today, return immediately
-  if(stored && stored.date === today) return stored.kbdi;
-
-  // Start from stored value (or conservative spring Michigan default)
-  let Q    = stored ? stored.kbdi : 50;
-  const startDate = stored ? stored.date : '';
-
+// computeKBDIFromForecast — KBDI at the START of dateStr (default: the unit's
+// today), walking every earlier day in wx.daily — observed past days, then
+// forecast days for future dates. Stateless: same input, same answer, no
+// stored value to drift. Precip is already inches (normalizeWxUnits).
+function computeKBDIFromForecast(lat, lon, daily, dateStr){
+  const until = dateStr || browserLocalDate();
   const times = daily.time || [];
+  let Q = KBDI_START, spell = 0;
   for(let i=0; i<times.length; i++){
-    if(startDate && times[i] <= startDate) continue; // skip already-processed days
+    if(times[i] >= until) break;
     const tMax   = daily.temperature_2m_max?.[i] ?? 60;
-    const precip = (daily.precipitation_sum?.[i] ?? 0) / 25.4; // mm → inches
-    Q = stepKBDI(Q, tMax, precip);
-    if(times[i] === today) break;
+    const precip = daily.precipitation_sum?.[i] ?? 0;
+    const r = stepKBDI(Q, tMax, precip, spell);
+    Q = r.Q; spell = r.spellIn;
   }
-
-  try{ localStorage.setItem(key, JSON.stringify({kbdi:Q, date:today})); }catch(e){}
-  return Q;
+  return Math.round(Q);
 }
 
 // kbdiClass — danger class from KBDI value
@@ -2336,21 +2408,26 @@ function stepFFMC(ffmc0, tC, rh, windKmh, precipMm){
   let mr = mo;
   if(precipMm > 0.5){
     const rf = precipMm - 0.5;
-    mr = mo + 42.5 * rf * Math.exp(-100 / (251 - mo)) * (1 - Math.exp(-6.93 / rf));
+    mr = mo + 42.5 * rf * Math.exp(-100 / (251 - mo)) * (1 - Math.exp(-6.93 / rf))
+       + (mo > 150 ? 0.0015 * Math.pow(mo - 150, 2) * Math.sqrt(rf) : 0);
     if(mr > 250) mr = 250;
   }
   const ed = 0.942 * Math.pow(rh, 0.679) + 11 * Math.exp((rh - 100) / 10)
            + 0.18 * (21.1 - tC) * (1 - Math.exp(-0.115 * rh));
   const ew = 0.618 * Math.pow(rh, 0.753) + 10 * Math.exp((rh - 100) / 10)
            + 0.18 * (21.1 - tC) * (1 - Math.exp(-0.115 * rh));
+  // Drying (m > Ed) uses H/100; wetting (m < Ew) uses (100-H)/100; both are
+  // scaled by the temperature term 0.581·e^(0.0365·T). Van Wagner (1987)
+  // eqs 6a/6b and 7a/7b — verified against the cffdrs R package.
+  const tFac = 0.581 * Math.exp(0.0365 * tC);
   let m;
   if(mr > ed){
-    const k = 0.424 * (1 - Math.pow((100 - rh) / 100, 1.7))
-            + 0.0694 * Math.sqrt(windKmh) * (1 - Math.pow((100 - rh) / 100, 8));
+    const k = (0.424 * (1 - Math.pow(rh / 100, 1.7))
+            + 0.0694 * Math.sqrt(windKmh) * (1 - Math.pow(rh / 100, 8))) * tFac;
     m = ed + (mr - ed) * Math.pow(10, -k);
   } else if(mr < ew){
-    const k = 0.424 * (1 - Math.pow(rh / 100, 1.7))
-            + 0.0694 * Math.sqrt(windKmh) * (1 - Math.pow(rh / 100, 8));
+    const k = (0.424 * (1 - Math.pow((100 - rh) / 100, 1.7))
+            + 0.0694 * Math.sqrt(windKmh) * (1 - Math.pow((100 - rh) / 100, 8))) * tFac;
     m = ew - (ew - mr) * Math.pow(10, -k);
   } else {
     m = mr;
@@ -2397,11 +2474,11 @@ function stepDC(dc0, tC, precipMm, month){
 // chainState = {ffmc, dmc, dc} from yesterday (via fetchFWIChain).
 // If absent, Van Wagner startup defaults are used — acceptable for the very
 // first run; BUI will be underestimated until the chain accumulates ~6 weeks.
-function computeFWI(tC, rh, windKmh, precipMm, chainState){
+function computeFWI(tC, rh, windKmh, precipMm, chainState, month){
   const ffmc0 = chainState?.ffmc ?? 85;
   const dmc0  = chainState?.dmc  ?? 6;
   const dc0   = chainState?.dc   ?? 15;
-  const month = new Date().getMonth() + 1;
+  month = month || (new Date().getMonth() + 1);
 
   const ffmc = Math.min(101, Math.round(stepFFMC(ffmc0, tC, rh, windKmh, precipMm) * 10) / 10);
   const dmc  = Math.round(stepDMC(dmc0, tC, rh, precipMm, month) * 10) / 10;
@@ -2432,13 +2509,13 @@ function computeFWI(tC, rh, windKmh, precipMm, chainState){
   return { ffmc, isi, bui, fwi, dmc, dc };
 }
 
-// ═══ FWI HISTORICAL CHAIN (Open-Meteo Archive) ════════════════════════════
+// ═══ FWI HISTORICAL CHAIN ══════════════════════════════════════════════════
 //
-// fetchFWIChain(lat, lon) — fetches up to 60 days of daily historical weather
-// from Open-Meteo's /archive endpoint and walks the full FFMC/DMC/DC chain
-// forward to today. The chain state is persisted in localStorage so that on
-// subsequent days only the incremental data since the last run needs to be
-// fetched (typically 1–2 days).
+// The main forecast fetch includes past_days=92 of hourly history. Every time
+// a unit renders, fwiChainThrough() walks FFMC/DMC/DC from Van Wagner startup
+// values through each day's 13:00 observation and noon-to-noon rain. Nothing
+// is carried between visits (an earlier incremental design skipped every other
+// day for daily users).
 //
 // Convergence characteristics (Van Wagner startup → accurate):
 //   FFMC  ~5 days   (surface litter responds quickly to daily T/RH)
@@ -2446,46 +2523,31 @@ function computeFWI(tC, rh, windKmh, precipMm, chainState){
 //   DC    ~42 days  (deep organic/mineral soil — very long memory)
 //   BUI   follows DC since DC dominates at high values
 //
-// The archive API is free, requires no key, and shares the same CDN as the
-// forecast endpoint. One archive call per unit per day; result cached in
-// localStorage key bw_fwichain2_{lat}_{lon}.
+// DC is still only partly converged after 92 days in a long drought — treat
+// DC/BUI as estimates. The latest state is saved under bw_fwichain2_{lat}_{lon}
+// for the network panel's age display only.
 
 function fwiChainKey(lat, lon){
   return 'bw_fwichain2_' + Math.round(lat * 1000) + '_' + Math.round(lon * 1000);
 }
 
-// fetchFWIChain — walks FFMC/DMC/DC chain from historical weather data.
-// wxData (optional): pass the already-fetched wx object to avoid a second API call.
-// When wxData is provided (it includes past_days=60 data), no fetch is made.
-// Falls back to startup defaults and warns if data unavailable.
-function fetchFWIChain(lat, lon, wxData){
-  const today  = new Date().toISOString().split('T')[0];
-  const key    = fwiChainKey(lat, lon);
-  let stored   = null;
-  try{ stored = JSON.parse(localStorage.getItem(key)); }catch(e){}
+// Hour of the standard FWI observation. Van Wagner (1987) uses noon local
+// STANDARD time, which is 13:00 on the daylight-saving clock that most burn
+// seasons run on.
+const FWI_OBS_HOUR = 13;
 
-  // Already computed today — return immediately
-  if(stored && stored.date === today) return stored;
-
-  // Seed values
-  let startFFMC  = stored?.ffmc      ?? 85;
-  let startDMC   = stored?.dmc       ?? 6;
-  let startDC    = stored?.dc        ?? 15;
-  let startFm10  = stored?.fm10_chain  ?? 15;  // converges within 1-2 days regardless of start
-  let startFm100 = stored?.fm100_chain ?? 20;  // converges within ~12 days; 60-day chain is plenty
-
-  // Use wx.daily if available (main forecast fetch now includes past_days=60)
-  // This eliminates the second API call entirely.
-  const D = wxData?.daily;
-  if(D && D.time && D.time.length){
-    return _walkChain(D, startFFMC, startDMC, startDC, startFm10, startFm100, stored, key, today);
-  }
-
-  // Fallback: no wxData yet — return stored (or null to use startup defaults).
-  // This path only runs if called before wx is loaded; the render pipeline
-  // always passes wx now, so this should be rare.
-  console.warn('[BurnWindow] FWI chain: no wx data available, using stored/defaults');
-  return stored;
+// fwiDailyInputs — the FWI "noon observation" for one day, from wx.hourly:
+// temp/RH/wind at FWI_OBS_HOUR and rain = 24 h total ending at that hour
+// (noon-to-noon, as the FWI System defines it). Returns null if missing.
+function fwiDailyInputs(wx, dateStr){
+  const H = wx?.hourly; if(!H?.time) return null;
+  const idx = H.time.indexOf(dateStr + 'T' + String(FWI_OBS_HOUR).padStart(2,'0') + ':00');
+  if(idx < 0) return null;
+  const tF = H.temperature_2m?.[idx], rh = H.relative_humidity_2m?.[idx], wMph = H.wind_speed_10m?.[idx];
+  if(tF == null || rh == null || wMph == null) return null;
+  let rainIn = 0;
+  if(H.precipitation) for(let k = Math.max(0, idx - 23); k <= idx; k++) rainIn += H.precipitation[k] || 0;
+  return { tF, tC:(tF - 32) * 5 / 9, rh, windKmh: wMph * 1.60934, precipMm: rainIn * 25.4 };
 }
 
 // Exponential lag factors for NFDRS dead fuel moisture (Fosberg & Deeming 1971)
@@ -2493,49 +2555,49 @@ function fetchFWIChain(lat, lon, wxData){
 const FM_LAG10  = Math.exp(-24 / 10);   // 0.0907 — 10-hr (nearly at EMC after 1 day)
 const FM_LAG100 = Math.exp(-24 / 100);  // 0.7866 — 100-hr (slow; multi-day memory)
 
-// _walkChain — internal: steps FFMC/DMC/DC + lagged fm10/fm100 through all historical days in D.
-function _walkChain(D, startFFMC, startDMC, startDC, startFm10, startFm100, stored, key, today){
-  const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
-  const yesterdayStr = yesterday.toISOString().split('T')[0];
-
-  let ffmc = startFFMC, dmc = startDMC, dc = startDC;
-  let fm10 = startFm10, fm100 = startFm100;
-  let daysWalked = 0;
-  for(let i = 0; i < D.time.length; i++){
-    const dt = D.time[i];
-    if(stored && dt <= stored.date) continue; // already processed
-    if(dt > yesterdayStr) break;              // stop before today's forecast day
-    const tF      = D.temperature_2m_max?.[i] ?? 60;  // already °F (Open-Meteo requested in fahrenheit)
-    const tC      = (tF - 32) * 5 / 9;
-    // Van Wagner (1987) specifies noon RH; daily min RH is the closest proxy
-    // (occurs near afternoon temp peak). Fall back to mean if min unavailable.
-    const rh      = D.relative_humidity_2m_min?.[i] ?? D.relative_humidity_2m_mean?.[i] ?? 60;
-    const windKmh = (D.wind_speed_10m_max?.[i] ?? 8) * 1.60934;
-    const precipMm= (D.precipitation_sum?.[i] ?? 0) * 25.4; // inches → mm
-    const month   = new Date(dt + 'T12:00:00').getMonth() + 1;
-    ffmc = stepFFMC(ffmc, tC, rh, windKmh, precipMm);
-    dmc  = stepDMC(dmc,  tC, rh, precipMm, month);
-    dc   = stepDC(dc,   tC, precipMm, month);
-    // NFDRS lagged fuel moisture (Fosberg & Deeming 1971)
-    const emc = Math.max(1, computeEMC(rh, tF));
+// fwiChainThrough — FFMC/DMC/DC (+ lagged 10/100-hr fuel moisture) as of the
+// START of beforeDate: walks every earlier day in wx.hourly from Van Wagner
+// startup values. Past days are observed-ish model history; for a future
+// beforeDate it continues through the forecast days in between.
+// Stateless and deterministic: nothing is read back from localStorage, so no
+// day can be skipped or double-counted between visits.
+function fwiChainThrough(wx, beforeDate){
+  const days = [...new Set((wx?.hourly?.time || []).map(t => t.slice(0, 10)))].filter(d => d < beforeDate).sort();
+  let ffmc = 85, dmc = 6, dc = 15, fm10 = 15, fm100 = 20, walked = 0;
+  for(const dt of days){
+    const o = fwiDailyInputs(wx, dt);
+    if(!o) continue;
+    const month = Number(dt.slice(5, 7));
+    ffmc = stepFFMC(ffmc, o.tC, o.rh, o.windKmh, o.precipMm);
+    dmc  = stepDMC(dmc,  o.tC, o.rh, o.precipMm, month);
+    dc   = stepDC(dc,   o.tC, o.precipMm, month);
+    const emc = Math.max(1, computeEMC(o.rh, o.tF));
     fm10  = emc + (fm10  - emc) * FM_LAG10;
     fm100 = emc + (fm100 - emc) * FM_LAG100;
-    daysWalked++;
+    walked++;
   }
-
-  if(daysWalked === 0 && stored) return stored;
-
-  const state = {
-    date: today,
-    ts:   Date.now(),   // timestamp for network panel cache-age display
+  if(!walked) return null;
+  return {
+    date: beforeDate,
     ffmc: Math.round(ffmc * 10) / 10,
     dmc:  Math.round(dmc  * 10) / 10,
     dc:   Math.round(dc   * 10) / 10,
-    days: (stored?.days ?? 0) + daysWalked,
-    fm10_chain:  Math.round(Math.max(2,  Math.min(35, fm10))  * 10) / 10,
-    fm100_chain: Math.round(Math.max(4,  Math.min(30, fm100)) * 10) / 10,
+    days: walked,
+    fm10_chain:  Math.round(Math.max(2, Math.min(35, fm10))  * 10) / 10,
+    fm100_chain: Math.round(Math.max(4, Math.min(30, fm100)) * 10) / 10,
   };
-  try{ localStorage.setItem(key, JSON.stringify(state)); }catch(e){}
+}
+
+// fetchFWIChain — chain state for the unit's today. The result is also written
+// to localStorage, but only so the network panel can show its age; it is never
+// read back as a starting point.
+function fetchFWIChain(lat, lon, wxData){
+  if(!wxData?.hourly) return null;
+  const state = fwiChainThrough(wxData, wxLocalNow(wxData).date);
+  if(state){
+    state.ts = Date.now();
+    try{ localStorage.setItem(fwiChainKey(lat, lon), JSON.stringify(state)); }catch(e){}
+  }
   return state;
 }
 
@@ -2871,22 +2933,16 @@ function buildFbpHTML(fbpComps, fuelType, rx){
 }
 
 
-function getNoonValues(wx){
-  const today=new Date().toISOString().split('T')[0];
-  const times=wx.hourly.time;
-  // Find noon (12) index for today
-  let idx=null;
-  for(let i=0;i<times.length;i++){
-    if(times[i]===today+'T12:00') {idx=i;break;}
-  }
-  if(idx===null) idx=times.findIndex(t=>t.startsWith(today)) || 0;
-  const vals={
-    tC:fahrenheitToCelsius(wx.hourly.temperature_2m[idx]||15),
-    rh:wx.hourly.relative_humidity_2m[idx]||50,
-    windKmh:mphToKmh(wx.hourly.wind_speed_10m[idx]||0),
-    precipMm:0  // hourly precip prob not mm — use 0 for daily without rain
-  };
-  return vals;
+// getNoonValues — today's FWI observation inputs (unit-local today), incl.
+// forecast noon-to-noon rain. dateStr optional (a forecast day).
+function getNoonValues(wx, dateStr){
+  const o = fwiDailyInputs(wx, dateStr || wxLocalNow(wx).date);
+  if(o) return o;
+  // Fallback: first hour of the day, no rain
+  const idx = Math.max(0, wxNowIdx(wx));
+  const tF = wx.hourly.temperature_2m[idx] ?? 59;
+  return { tF, tC: fahrenheitToCelsius(tF), rh: wx.hourly.relative_humidity_2m[idx] ?? 50,
+           windKmh: mphToKmh(wx.hourly.wind_speed_10m[idx] ?? 0), precipMm: 0 };
 }
 
 // ═══ GLOBAL RX OVERRIDE TRACKING ════════════════════════════════════════
@@ -3001,7 +3057,7 @@ function selectForecastDay(unitIdx, fi){
   const {wx,rx}=stored;
   const D=wx.daily;
   const dn=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  const _tn3=new Date();const todayStr3=`${_tn3.getFullYear()}-${String(_tn3.getMonth()+1).padStart(2,'0')}-${String(_tn3.getDate()).padStart(2,'0')}`;
+  const todayStr3=wxLocalNow(wx).date;
   const startIdx3=Math.max(0,D.time.indexOf(todayStr3));
 
   // Highlight selected day (fi is absolute index; strip elements are 0-based within the 5-day slice)
@@ -3027,7 +3083,7 @@ function selectForecastDay(unitIdx, fi){
 
   // Update hourly bar
   const hbar=document.getElementById('hbar'+unitIdx);
-  const nowH=new Date().getHours();
+  const nowH=wxLocalNow(wx).hour;
   const isToday=D.time[fi]===todayStr3;
   if(hbar){
     hbar.innerHTML=cells.map((s,h)=>
@@ -3076,9 +3132,9 @@ function selectForecastDay(unitIdx, fi){
       const gustStatus=gustN!=null&&rx.gustMax!=null
         ?(gustN>rx.gustMax?'bad':gustN>rx.gustMax*0.87?'warn':'good')
         :'good';
-      const tCN = fahrenheitToCelsius(temp);
-      const windKmhN = mphToKmh(wind);
-      const fwiComps = computeFWI(tCN, rh, windKmhN, 0, wxStore[unitIdx]?.chainState);
+      const _fwiIn = getNoonValues(wx, dayDate);
+      const fwiComps = computeFWI(_fwiIn.tC, _fwiIn.rh, _fwiIn.windKmh, _fwiIn.precipMm,
+        isToday ? wxStore[unitIdx]?.chainState : fwiChainThrough(wx, dayDate), Number(dayDate.slice(5,7)));
       const cells2=[
         {label:'RH',        value:Math.round(rh)+'%',           thresh:rx.rhMin+'–'+rx.rhMax+'%',        status:condStatusFor(rh,rx.rhMin,rx.rhMax)},
         {label:'Wind',      value:Math.round(wind)+' mph',       thresh:rx.windMin+'–'+rx.windMax+' mph', status:condStatusFor(wind,rx.windMin,rx.windMax)},
@@ -3105,23 +3161,9 @@ function selectForecastDay(unitIdx, fi){
         const fm10Cls=fmClass(fcFM.fm10,'fm10');
         const fm100Cls=fmClass(fcFM.fm100,'fm100');
 
-        // KBDI projected forward: start from today's stored value,
-        // walk through each daily forecast day up to and including fi.
-        // Uses Open-Meteo daily temperature_2m_max and precipitation_sum.
-        let projKBDI = computeKBDIFromForecast(
-          units[unitIdx]?.lat ?? 0,
-          units[unitIdx]?.lon ?? 0,
-          wx.daily || {}
-        );
-        if(fi > 0 && wx.daily?.time){
-          // today = fi=0; step forward through forecast days 1..fi
-          for(let d=1; d<=fi && d<wx.daily.time.length; d++){
-            const tMaxF = wx.daily.temperature_2m_max?.[d] ?? 60;
-            const precipIn = wx.daily.precipitation_sum?.[d] ?? 0;
-            projKBDI = stepKBDI(projKBDI, tMaxF, precipIn);
-          }
-        }
-        projKBDI = Math.round(projKBDI);
+        // KBDI at the start of the selected day: one walk over observed past
+        // days and then the forecast days in between (stateless).
+        const projKBDI = computeKBDIFromForecast(0, 0, wx.daily || {}, dayDate);
         const kbdiCls=kbdiClass(projKBDI);
         const kbdiStatus=rx.kbdiMax!=null
           ?(projKBDI>rx.kbdiMax?'bad':projKBDI>rx.kbdiMax*0.9?'warn':'good')
@@ -3150,11 +3192,13 @@ function selectForecastDay(unitIdx, fi){
     try{
       const noonVal = hourValues[12] || hourValues.find(v => v !== null);
       if(noonVal){
-        const tC      = fahrenheitToCelsius(noonVal.temp);
-        const windKmh = mphToKmh(noonVal.wind);
+        // FWI for the selected day: that day's 13:00 inputs + noon-to-noon
+        // rain, on a chain walked through every day before it.
+        const fIn = getNoonValues(wx, dayDate);
         // Get Rx for this unit to check component limits
         const rxActive2 = getRxForUnit(units[unitIdx]);
-        const comps2 = computeFWI(tC, noonVal.rh, windKmh, 0, wxStore[unitIdx]?.chainState);
+        const comps2 = computeFWI(fIn.tC, fIn.rh, fIn.windKmh, fIn.precipMm,
+          isToday ? wxStore[unitIdx]?.chainState : fwiChainThrough(wx, dayDate), Number(dayDate.slice(5,7)));
         const dn = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
         const dLabel = dn[new Date(dayDate + 'T12:00:00').getDay()] + ' ' + dayDate;
         const { html: gridHtml2 } = buildFwiGridHTML(comps2, rxActive2, unitIdx, dLabel);
@@ -4061,7 +4105,7 @@ function renderSimWindow5d(dayOffset){
   const offsets5 = Object.values(simStore5d).map(e => e.tz);
   const refTz5   = Math.min(...offsets5);
   const multiTz5 = new Set(offsets5).size > 1;
-  const nowH5    = new Date().getHours();
+  const nowH5    = new Date(Date.now() + refTz5 * 3600000).getUTCHours(); // "now" in the reference zone the bars are shifted to
 
   function shift5(cells, fromTz){
     const delta = Math.round(refTz5 - fromTz);
@@ -4222,9 +4266,9 @@ function renderSummary(summaries){
   summaries.sort((a,b)=>(order[a.verdict]||2)-(order[b.verdict]||2));
   bar.innerHTML=summaries.map((s,i)=>{
     const label=s.verdict==='in'?'IN RX':s.verdict==='marginal'?'MARGINAL':'OUT';
-    return `<div class="sum-chip ${s.verdict}" onclick="document.getElementById('card${s.idx}').scrollIntoView({behavior:'smooth',block:'center'})">
+    return `<div class="sum-chip ${s.verdict}" onclick="document.getElementById('card${s.idx}')?.scrollIntoView({behavior:'smooth',block:'center'})">
       <div class="sum-dot ${s.verdict}"></div>
-      <span class="sum-name">${s.name}</span>
+      <span class="sum-name">${escHtml(s.name)}</span>
       <span class="sum-status">${label}</span>
     </div>`;
   }).join('');
@@ -4365,9 +4409,7 @@ async function fetchUnitAQI(unitIdx, lat, lon){
   function transportNote(){
     const wxd = wxStore[unitIdx]?.wx;
     if(!wxd?.hourly) return '';
-    const nowH2  = new Date().getHours();
-    const today2 = new Date().toISOString().split('T')[0];
-    const tidx   = wxd.hourly.time.indexOf(today2 + 'T' + String(nowH2).padStart(2,'0') + ':00');
+    const tidx   = wxNowIdx(wxd);
     if(tidx < 0) return '';
     const w80 = wxd.hourly.wind_speed_80m?.[tidx] || wxd.hourly.wind_speed_10m?.[tidx] || 0;
     const wd  = wxd.hourly.wind_direction_10m?.[tidx] || 0;
@@ -4430,7 +4472,7 @@ async function fetchUnitAQI(unitIdx, lat, lon){
     // ── Strategy 2: AirNow forecast API (lat/lon, today) ──────────────────────
     // The forecast endpoint uses interpolated model + monitor data and covers
     // nearly all US locations regardless of nearby physical monitors.
-    const today = new Date().toISOString().split('T')[0];
+    const today = browserLocalDate();
     const fcUrl = AIRNOW_FC_URL
       + `?format=application/json`
       + `&latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`
@@ -9885,49 +9927,15 @@ async function fetchWeatherGovObs(candidates){
 //
 // Requires: computeFWI(), buildFwiGridHTML(), getRxForUnit(), getGlffToken()
 
-const RAWS_FFMC_KEY = 'bw_raws_ffmc'; // localStorage: {stationId: {date, ffmc, dmc, dc}}
-
-// getRawsFfmc0 — load previous FFMC/DMC/DC for a station from localStorage.
-// Returns {ffmc, dmc, dc} startup values, or defaults if no history.
-function getRawsFfmc0(stationId){
-  try{
-    const store = JSON.parse(localStorage.getItem(RAWS_FFMC_KEY) || '{}');
-    const rec = store[stationId];
-    if(rec){
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      const yStr = yesterday.toISOString().split('T')[0];
-      const today = new Date().toISOString().split('T')[0];
-      // Accept yesterday's OR today's stored value (if page reloaded same day)
-      if(rec.date === yStr || rec.date === today){
-        return { ffmc: rec.ffmc, dmc: rec.dmc, dc: rec.dc, fromHistory: true };
-      }
-    }
-  }catch(e){}
-  // Startup defaults — Van Wagner (1987) recommended startup values
-  return { ffmc: 85, dmc: 6, dc: 15, fromHistory: false };
-}
-
-// storeRawsFfmc — persist today's computed FFMC/DMC/DC for a station
-function storeRawsFfmc(stationId, ffmc, dmc, dc){
-  try{
-    const store = JSON.parse(localStorage.getItem(RAWS_FFMC_KEY) || '{}');
-    store[stationId] = { date: new Date().toISOString().split('T')[0], ffmc, dmc, dc };
-    // Keep only the last 30 stations to avoid localStorage bloat
-    const keys = Object.keys(store);
-    if(keys.length > 30){ delete store[keys[0]]; }
-    localStorage.setItem(RAWS_FFMC_KEY, JSON.stringify(store));
-  }catch(e){}
-}
-
 // fetchRawsFWI — main entry point, called per unit after weather loads.
 // Updates the fwiGrid and fwiSource DOM elements directly.
-async function fetchRawsFWI(unitIdx, lat, lon, rxActive, openMeteoComps, chainState){
+async function fetchRawsFWI(unitIdx, lat, lon, rxActive, openMeteoComps, chainState, gen){
   const gridEl   = document.getElementById('fwiGrid'   + unitIdx);
   const sourceEl = document.getElementById('fwiSource' + unitIdx);
 
   // ── helper: render the grid + source line ──────────────────────────────
   function renderGrid(comps, sourceHtml, sourceCls){
+    if(gen != null && gen !== _renderGen) return; // cards were re-rendered meanwhile
     const { html: gridHtml, anyOob } = buildFwiGridHTML(comps, rxActive, unitIdx, null);
     if(gridEl) gridEl.innerHTML = gridHtml;
     if(sourceEl){
@@ -10076,7 +10084,13 @@ async function fetchRawsFWI(unitIdx, lat, lon, rxActive, openMeteoComps, chainSt
   const _obsFieldTime = chosen.OBSERVATIONS?.['air_temp_value_1'] || chosen.OBSERVATIONS?.['air_temp'];
   const _obsTimeRaw = _obsFieldTime?.date_time || null;
   let obsHour = null;
-  if(_obsTimeRaw){ try{ obsHour = new Date(_obsTimeRaw).getHours(); }catch(e){} }
+  if(_obsTimeRaw){
+    try{
+      const off = wxStore[unitIdx]?.wx?.utc_offset_seconds;
+      const t = new Date(_obsTimeRaw);
+      if(!isNaN(t)) obsHour = off != null ? new Date(t.getTime() + off*1000).getUTCHours() : t.getHours();
+    }catch(e){}
+  }
   const obsNearNoon = obsHour != null && obsHour >= 10 && obsHour <= 16;
 
   if(!obsNearNoon){
@@ -10088,10 +10102,7 @@ async function fetchRawsFWI(unitIdx, lat, lon, rxActive, openMeteoComps, chainSt
     return;
   }
 
-  const history = getRawsFfmc0(stId);
   const rawComps = computeFWI(chosenObs.tC, chosenObs.rh, chosenObs.windKmh, chosenObs.precipMm, chainState);
-
-  storeRawsFfmc(stId, rawComps.ffmc, rawComps.bui, rawComps.dc);
 
   // ── build source attribution string ───────────────────────────────────
   const stName = chosen.NAME || stId;
@@ -10267,7 +10278,7 @@ function refreshUnitRx(idx){
   const rx     = getRxForUnit(unit);
   const alerts = stored.alerts || [];
 
-  const nowH = new Date().getHours();
+  const nowH = wxLocalNow(wx).hour;
 
   // ── Rx summary line ────────────────────────────────────────────────────────
   const rxSumEl = document.getElementById('rxsum' + idx);
@@ -10282,7 +10293,7 @@ function refreshUnitRx(idx){
   if(acc) acc.className = 'unit-accent ' + verdict;
 
   // Snow cover
-  const _nRx=new Date();const _todayRx=`${_nRx.getFullYear()}-${String(_nRx.getMonth()+1).padStart(2,'0')}-${String(_nRx.getDate()).padStart(2,'0')}`;
+  const _todayRx=wxLocalNow(wx).date;
   const _startRx=Math.max(0,(wx.daily?.time||[]).indexOf(_todayRx));
   const _snowInfoRx=getSnowInfoForDay(wx,_startRx);
   const _snowRx=_snowInfoRx.currentDepthIn;
@@ -10372,13 +10383,7 @@ function refreshUnitRx(idx){
 
     // statusFor → condStatusFor (module-level)
 
-    const curHidx = (()=>{
-      const today = new Date().toISOString().split('T')[0];
-      const times = wx.hourly.time;
-      const tStr  = today + 'T' + (nowH < 10 ? '0' + nowH : nowH) + ':00';
-      const i2 = times.indexOf(tStr);
-      return i2 >= 0 ? i2 : times.findIndex(t => t.startsWith(today));
-    })();
+    const curHidx = wxNowIdx(wx);
     const blh    = wx.hourly.boundary_layer_height?.[curHidx] || 500;
     const w80    = wx.hourly.wind_speed_80m?.[curHidx] || cur.wind_speed_10m;
     const viData = computeVI(blh, w80);
@@ -10461,7 +10466,7 @@ function refreshUnitRx(idx){
   if(fcEl && wx.daily){
     const D  = wx.daily;
     const dn = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-    const _tn=new Date();const today=`${_tn.getFullYear()}-${String(_tn.getMonth()+1).padStart(2,'0')}-${String(_tn.getDate()).padStart(2,'0')}`;
+    const today=wxLocalNow(wx).date;
     const startIdx=Math.max(0,D.time.indexOf(today));
     const daysHtml = D.time.slice(startIdx,startIdx+5).map((date, fi) => {
       const ai=startIdx+fi;
@@ -10495,9 +10500,17 @@ function refreshUnitRx(idx){
   wxStore[idx] = {wx, rx, alerts, chainState: stored.chainState};
 }
 
+// Each renderUnits() call gets a generation number. Fetches started by an
+// earlier render (before a delete/refresh renumbered the cards) check it and
+// drop their results instead of writing into whichever card now has their index.
+let _renderGen=0;
 function renderUnits(){
+  const gen=++_renderGen;
   const grid=document.getElementById('unitsGrid');
   grid.innerHTML='';
+  // Old chips point at old card indices — clear them now, not when all loads finish
+  const sumBar=document.getElementById('summaryBar'); if(sumBar) sumBar.innerHTML='';
+  for(const k in wxStore) delete wxStore[k];
   const summaries=[];
   resetSimStore5d();
 
@@ -10509,12 +10522,12 @@ function renderUnits(){
     card.innerHTML=`
       <div class="unit-accent loading" id="acc${i}"></div>
       <div class="uc-head">
-        <div class="uc-name">${unit.name}</div>
+        <div class="uc-name">${escHtml(unit.name)}</div>
         <div class="verdict loading" id="v${i}"><div class="verdict-dot"></div><span>···</span></div>
         <div class="uc-details">
           ${unit.acres?`<span class="uc-tag acres">⬛ ${unit.acres} acres</span>`:''}
           ${unit.lastBurn?`<span class="uc-tag" title="Last recorded burn">🔥 last burn ${formatDate(unit.lastBurn)}<span style="color:var(--muted2);margin-left:5px;font-size:11px">(${burnAge(unit.lastBurn)})</span></span>`:'<span class="uc-tag" style="color:var(--out)">⚠ no burn record</span>'}
-          ${unit.habitat?`<span class="uc-tag" style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${unit.habitat}</span>`:''}
+          ${unit.habitat?`<span class="uc-tag" style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(unit.habitat)}</span>`:''}
           <span id="snowTag${i}" style="flex-basis:100%;display:flex;flex-direction:column;gap:3px;"></span>
         </div>
         <div class="uc-rx-summary" id="rxsum${i}">${buildRxSummary(unit)}</div>
@@ -10558,12 +10571,14 @@ function renderUnits(){
     grid.appendChild(card);
 
     // Fetch + render — stagger requests 500ms apart to avoid rate-limiting Open-Meteo
-    const _fetchDelay = cget(`wx8_${unit.lat}_${unit.lon}`) ? 0 : i * 500;
+    const _fetchDelay = cget(`wx9_${unit.lat}_${unit.lon}`) ? 0 : i * 500;
     setTimeout(function(){
+    if(gen!==_renderGen) return;
     Promise.all([
       fetchWeather(unit.lat, unit.lon),
       fetchAlerts(unit.lat, unit.lon),
     ]).then(([wx, alerts])=>{
+      if(gen!==_renderGen) return;
       // Walk FWI chain synchronously using the wx.daily data (includes past_days=60)
       // No second API call needed — eliminates the CORS failure on separate chain fetch
       const chainState = fetchFWIChain(unit.lat, unit.lon, wx);
@@ -10571,10 +10586,10 @@ function renderUnits(){
       const dirOverride=null; // dirs now in rx
       const{verdict,redFlag,cur}=evalCurrent(wx,rx,null,alerts);
       const cells=buildHourlyBar(wx,rx,null);
-      const nowH=new Date().getHours();
+      const nowH=wxLocalNow(wx).hour;
 
       // Snow cover
-      const _nsn=new Date();const _todaySn=`${_nsn.getFullYear()}-${String(_nsn.getMonth()+1).padStart(2,'0')}-${String(_nsn.getDate()).padStart(2,'0')}`;
+      const _todaySn=wxLocalNow(wx).date;
       const _startSn=Math.max(0,(wx.daily?.time||[]).indexOf(_todaySn));
       const _snowInfoLoad=getSnowInfoForDay(wx,_startSn);
       const snowDepthIn=_snowInfoLoad.currentDepthIn;
@@ -10694,14 +10709,7 @@ function renderUnits(){
         const dirOk=rxDirs.length===0||rxDirs.includes(dir);
 
         // Current-hour index for hourly lookups
-        const curHidx=(()=>{
-          const today=new Date().toISOString().split('T')[0];
-          const times=wx.hourly.time;
-          const nowH=new Date().getHours();
-          const tStr=today+'T'+(nowH<10?'0'+nowH:nowH)+':00';
-          const i2=times.indexOf(tStr);
-          return i2>=0?i2:times.findIndex(t=>t.startsWith(today));
-        })();
+        const curHidx=wxNowIdx(wx);
 
         // Ventilation index
         const blh=wx.hourly.boundary_layer_height?.[curHidx]||500;
@@ -10787,7 +10795,7 @@ function renderUnits(){
       if(fcEl&&wx.daily){
         const D=wx.daily;
         const dn=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-        const _tn2=new Date();const todayStr2=`${_tn2.getFullYear()}-${String(_tn2.getMonth()+1).padStart(2,'0')}-${String(_tn2.getDate()).padStart(2,'0')}`;
+        const todayStr2=wxLocalNow(wx).date;
         const startIdx2=Math.max(0,D.time.indexOf(todayStr2));
         const daysHtml=D.time.slice(startIdx2,startIdx2+5).map((dt,fi)=>{
           const ai=startIdx2+fi;
@@ -10817,14 +10825,15 @@ function renderUnits(){
         try{
           const noon = getNoonValues(wx);
           const modelComps = computeFWI(noon.tC, noon.rh, noon.windKmh, noon.precipMm, chainCapture);
-          fetchRawsFWI(iCapture, unitCapture.lat, unitCapture.lon, rxCapture, modelComps, chainCapture);
+          fetchRawsFWI(iCapture, unitCapture.lat, unitCapture.lon, rxCapture, modelComps, chainCapture, gen);
           fetchUnitAQI(iCapture, unitCapture.lat, unitCapture.lon);
         }catch(e){
-          fetchRawsFWI(iCapture, unitCapture.lat, unitCapture.lon, rxCapture, {ffmc:85,isi:0,bui:3,fwi:0}, null);
+          fetchRawsFWI(iCapture, unitCapture.lat, unitCapture.lon, rxCapture, {ffmc:85,isi:0,bui:3,fwi:0}, null, gen);
         }
       })(unit, i, rx, chainState);
 
     }).catch(err=>{
+      if(gen!==_renderGen) return;
       const acc=document.getElementById('acc'+i);if(acc)acc.className='unit-accent out';
       const vEl=document.getElementById('v'+i);
       if(vEl){vEl.className='verdict out';vEl.innerHTML='<div class="verdict-dot"></div><span>NO DATA</span>';}
@@ -11458,7 +11467,7 @@ function openBurnLog(idx){
   const unit=units[idx];
   document.getElementById('logUnitName').textContent=unit.name;
   // Pre-fill date with today
-  document.getElementById('lDate').value=new Date().toISOString().split('T')[0];
+  document.getElementById('lDate').value=browserLocalDate();
   // Pre-fill conditions if available
   const stored=wxStore[idx];
   if(stored){
@@ -11612,7 +11621,7 @@ function refreshNetworkPanel(){
   }
 
   // ── Cache ages ──────────────────────────────────────────────────────────
-  const wxAge     = cacheAge('bwc2_wx8_');
+  const wxAge     = cacheAge('bwc2_wx9_');
   const alertAge  = cacheAge('bwc2_alt_');
   const rawsAge   = cacheAge('bwc2_raws_');
   const aqiAge    = cacheAge('bw_aqi_');
@@ -11814,10 +11823,14 @@ window.addEventListener('DOMContentLoaded', function(){
   var SENTRY_DSN = 'https://fb1db06d726643b7ecfe95db35defb6f@o4511051469946880.ingest.us.sentry.io/4511051474534400';
   if (!SENTRY_DSN || SENTRY_DSN === 'YOUR_SENTRY_DSN') return;
   if (typeof Sentry === 'undefined') return;
+  // Don't report from local development servers; label downloaded copies
+  var host = location.hostname;
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) || /\.(localhost|test)$/.test(host)) return;
   Sentry.init({
     dsn: SENTRY_DSN,
-    release: 'burnwindow@1.0.0',
-    environment: 'production'
+    // Read from the header so bump.sh keeps it current (was hard-coded 1.0.0)
+    release: 'burnwindow@' + ((document.querySelector('.bw-version')?.textContent || '').trim().replace(/^v/, '') || 'unknown'),
+    environment: location.protocol === 'file:' ? 'downloaded-file' : (host.endsWith('github.io') ? 'production' : 'other-host')
   });
 })();
 </script>

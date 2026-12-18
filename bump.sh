@@ -19,6 +19,6 @@ sed -i '' "s/${CURRENT}/${NEW}/g" README.md
 git add burnwindow.html README.md
 git commit -m "Bump version to ${NEW}
 
-Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 echo "✓ ${CURRENT} → ${NEW}"

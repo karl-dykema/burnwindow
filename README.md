@@ -12,7 +12,7 @@ BurnWindow is an open-source, browser-based go/no-go decision support tool for p
 - **Multi-unit management** — track multiple burn units with name, coordinates, acreage, and last burn date
 - **Per-unit burn prescriptions** — RH, wind speed/direction, temperature, precip probability, gust limits, FWI component maxima
 - **Hourly 24-cell burn window** — in / marginal / out status for every hour of the day
-- **Canadian FWI System** — FFMC, DMC, DC, ISI, BUI, FWI computed from a 60-day historical weather chain (Van Wagner 1987); FWI chain uses daily minimum RH to better approximate noon conditions
+- **Canadian FWI System** — FFMC, DMC, DC, ISI, BUI, FWI computed from a 92-day historical weather chain (Van Wagner 1987) using each day's 1 PM (noon standard time) observation and noon-to-noon rainfall; checked against the Canadian Forest Service's `cffdrs` reference package by automated tests (`tests/`)
 - **CFFDRS FBP System** — fuel-type-based fire behavior prediction: Rate of Spread displayed in m/min, ft/s, and ch/hr with pace context (Walking pace → Jogging → Running → ⚠ Evacuate); Head Fire Intensity in kW/m and BTU/ft/s with suppression context (Manual attack → Direct attack → Indirect attack → Aerial only → ⚠ Uncontrollable); Crown Fraction Burned; fire type (surface / intermittent / active crown)
 - **KBDI** — Keetch-Byram Drought Index stepped daily from forecast precipitation and temperature
 - **Dead fuel moisture (NFDRS)** — 1-hr, 10-hr, 100-hr equilibrium moisture content
@@ -37,7 +37,7 @@ BurnWindow works out of the box with no keys. Without any setup, it automaticall
 
 **1. Synoptic Data — fire-weather RAWS station observations (optional, recommended)**
 1. Go to [developers.synopticdata.com/signup](https://developers.synopticdata.com/signup) → **Sign Up** (free)
-2. After confirming your email, go to your account → **API Tokens** → copy your Public Token
+2. After confirming your email, generate a **token** from your API key (in your account's token section). The token is a 32-character string of digits and the letters a–f. Don't paste the API key itself: Synoptic will reply "Invalid token".
 3. In BurnWindow, open the **🛰 Synoptic Data Token** panel at the bottom of the page and paste your token
 
 Without a token, BurnWindow falls back to the nearest airport (ASOS) via NWS weather.gov — this works fine for most users. A Synoptic token upgrades to actual fire-weather RAWS stations, which report conditions more relevant to prescribed burn decision-making (forest/rangeland sites rather than airports).
