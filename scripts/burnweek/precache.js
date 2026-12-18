@@ -17,7 +17,9 @@ const { load } = require('../../tests/load.js');
 const B = load(['wxUrl', 'haversineKm', 'STATION_DB', 'findNearestStations', 'fetchSynopticStid']);
 
 const [unitsFile, OUT] = process.argv.slice(2);
-const WX_EVERY = 25 * 60e3, RAWS_EVERY = 8 * 60e3, AQI_EVERY = 25 * 60e3;
+// RAWS report hourly; ~every 20 min keeps one Synoptic request per run well
+// inside a free plan's monthly request allowance (~2,200 requests/month).
+const WX_EVERY = 25 * 60e3, RAWS_EVERY = 18 * 60e3, AQI_EVERY = 25 * 60e3;
 const units = JSON.parse(fs.readFileSync(unitsFile, 'utf8')).units;
 fs.mkdirSync(path.join(OUT, 'wx'), { recursive: true });
 const readJ = f => { try { return JSON.parse(fs.readFileSync(path.join(OUT, f), 'utf8')); } catch (e) { return null; } };
@@ -48,8 +50,12 @@ async function raws() {
   const tok = process.env.SYNOPTIC_TOKEN;
   if (!tok) return console.log('raws: no SYNOPTIC_TOKEN, skipped');
   if (age(readJ('raws.json')) < RAWS_EVERY) return console.log('raws: fresh');
-  const near = Object.fromEntries(units.map(u => [ll(u), B.findNearestStations(u.lat, u.lon, 12).map(s => s.stid)]));
+  // RAWS only (STATION_DB type 1): a free Synoptic plan refuses the whole
+  // request when it includes networks outside the plan (e.g. ASOS), and the
+  // app gets airport stations free from weather.gov anyway.
+  const near = Object.fromEntries(units.map(u => [ll(u), B.findNearestStations(u.lat, u.lon, 12).filter(s => s.type === 1).map(s => s.stid)]));
   const all = [...new Set(Object.values(near).flat())];
+  console.log('raws: asking Synoptic for', all.length, 'RAWS stations');
   try {
     const st = await B.fetchSynopticStid(tok, all);
     const byId = Object.fromEntries(st.map(s => [s.STID, s]));
