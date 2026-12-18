@@ -1329,7 +1329,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
       <div class="bw-wordmark"><span class="bw-burn">Burn</span><span class="bw-window">Window</span></div>
       <div class="bw-sub">Fire Prescription Dashboard</div>
     </div>
-    <span class="bw-version">v1.0.18</span>
+    <span class="bw-version">v1.0.19</span>
   </div>
   <div class="topbar-right">
     <span class="tbar-time" id="clockEl">—</span>
@@ -1346,7 +1346,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
 <div class="about-overlay" id="aboutOverlay" onclick="if(event.target===this)closeAbout()">
   <div class="about-box">
     <div class="about-title">🔥 BurnWindow</div>
-    <div class="about-sub">v1.0.18 · Prescribed Fire Decision Dashboard · Open Source (GPL v3)</div>
+    <div class="about-sub">v1.0.19 · Prescribed Fire Decision Dashboard · Open Source (GPL v3)</div>
 
     <div class="about-section">
       BurnWindow is an open-source, browser-based go/no-go decision support tool for prescribed fire managers.
@@ -2703,7 +2703,7 @@ function condStatusFor(v, lo, hi){
 // normalizeWxUnits) for mixing height and the 80 m wind for transport wind.
 // True transport wind (mean through the mixed layer) is usually stronger, so
 // this tends to read low. The NWS planning forecast is the authority.
-// (Before v1.0.18 this used m²/s with unsourced 50,000/100,000 cut-offs,
+// (Before v1.0.19 this used m²/s with unsourced 50,000/100,000 cut-offs,
 // which put nearly every day in "Poor".)
 function computeVI(blhM, windMph){
   const vi = Math.max(0, Math.round((blhM || 0) * 3.28084 * (windMph || 0) / 100));
