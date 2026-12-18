@@ -18,6 +18,11 @@ on:
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
+    inputs:
+      diag:
+        description: 'Print Synoptic diagnostics (token never shown)'
+        required: false
+        default: ''
 permissions:
   contents: write
 concurrency:
@@ -58,6 +63,7 @@ jobs:
         env:
           SYNOPTIC_TOKEN: ${{ secrets.SYNOPTIC_TOKEN }}
           AIRNOW_KEY: ${{ secrets.AIRNOW_KEY }}
+          SYNOPTIC_DIAG: ${{ github.event.inputs.diag }}
         run: node scripts/burnweek/precache.js data/burnweek2027_units.json wxcache/burnweek2027
       - name: Publish the shared data copy (single commit, replaced each run)
         env:

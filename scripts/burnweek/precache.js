@@ -56,6 +56,17 @@ async function raws() {
   const near = Object.fromEntries(units.map(u => [ll(u), B.findNearestStations(u.lat, u.lon, 12).filter(s => s.type === 1).map(s => s.stid)]));
   const all = [...new Set(Object.values(near).flat())];
   console.log('raws: asking Synoptic for', all.length, 'RAWS stations');
+  if (process.env.SYNOPTIC_DIAG) {
+    // Diagnostics without revealing the token: its shape, then how Synoptic
+    // answers with and without a browser-style Referer, and a known-bad token
+    console.log('diag: token length', tok.length, 'hex-only', /^[0-9a-f]+$/.test(tok), 'whitespace', /\s/.test(tok));
+    const base = 'https://api.synopticdata.com/v2/stations/latest?within=1440&units=metric&stid=' + all.join(',') + '&token=';
+    for (const [label, t, h] of [['real token', tok.trim(), {}], ['real token + Referer', tok.trim(), { Referer: 'https://karl-dykema.github.io/burnwindow/burnwindow.html', Origin: 'https://karl-dykema.github.io' }], ['fake token', '0'.repeat(31) + 'a', {}]]) {
+      try { const r = await fetch(base + encodeURIComponent(t), { headers: h }); const b = (await r.text()).replace(/[0-9a-f]{32}/g, '[token]');
+        console.log('diag:', label, '→', r.status, r.headers.get('content-type'), b.slice(0, 220).replace(/\s+/g, ' ')); }
+      catch (e) { console.log('diag:', label, 'error', e.message); }
+    }
+  }
   try {
     const st = await B.fetchSynopticStid(tok, all);
     const byId = Object.fromEntries(st.map(s => [s.STID, s]));
