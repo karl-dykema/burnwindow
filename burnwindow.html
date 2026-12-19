@@ -11211,8 +11211,8 @@ function renderUnits(){
         <div class="verdict loading" id="v${i}"><div class="verdict-dot"></div><span>···</span></div>
         <div class="uc-details">
           ${unit.acres?`<span class="uc-tag acres">⬛ ${unit.acres} acres</span>`:''}
-          ${unit.lastBurn?`<span class="uc-tag" title="Last recorded burn">🔥 last burn ${formatDate(unit.lastBurn)}<span style="color:var(--muted2);margin-left:5px;font-size:11px">(${burnAge(unit.lastBurn)})</span></span>`:'<span class="uc-tag" style="color:var(--out)">⚠ no burn record</span>'}
-          ${unit.habitat?`<span class="uc-tag" style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(unit.habitat)}</span>`:''}
+          ${unit.lastBurn?`<span class="uc-tag" title="Last recorded burn">🔥 last burn ${formatDate(unit.lastBurn)}<span style="color:var(--muted2);margin-left:5px;font-size:11px">(${burnAge(unit.lastBurn)})</span></span>`:''}
+          ${unit.habitat?`<span class="uc-tag">${escHtml(unit.habitat)}</span>`:''}
           ${unit.info?`<span class="uc-tag" style="${orgColor(unit)?'border-left:3px solid '+orgColor(unit):''}" title="${escHtml([unit.info.terrain&&'Terrain: '+unit.info.terrain, unit.info.breaks&&'Breaks: '+unit.info.breaks, unit.info.equipment&&'Equipment: '+unit.info.equipment, unit.info.county&&unit.info.county.trim()+' County'+(unit.info.township?', '+unit.info.township.trim()+' Twp':''), unit.info.planSubmitted&&'Burn plan submitted: '+unit.info.planSubmitted].filter(Boolean).join('\n'))}">${escHtml([unit.info.partner, unit.info.complexity&&unit.info.complexity+' complexity', unit.info.crew&&'Crew size: '+unit.info.crew].filter(Boolean).join(' · '))}</span>`:''}
           <span class="uc-tag wx-age" id="wxage${i}" onclick="refreshUnitWx(${i})" title="How old this unit's forecast is (green fresh, amber aging, red old). Tap to refresh it now.">⟳ Forecast loading…</span>
           ${isBurnDay(unit)?`<span class="uc-tag burnday-tag" title="Forecast refreshes every 15 min today">🔥 BURN DAY · wx every 15 min</span>`:''}
