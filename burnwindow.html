@@ -1377,7 +1377,14 @@ body.mobile-view .fwi-stat-val  { font-size: 42px !important; }
 body.mobile-view .fwi-stat-key  { font-size: 14px !important; }
 body.mobile-view .fwi-stat-cls  { font-size: 13px !important; }
 body.mobile-view .rx-window-summary { font-size: 18px !important; }
-body.mobile-view .topbar-right > .tbar-btn:not(#viewToggleBtn):not(#themeToggleBtn) { display: none; }
+body.mobile-view .topbar-right > .tbar-btn:not(#viewToggleBtn):not(#themeToggleBtn):not(#simpleToggleBtn) { display: none; }
+/* Simplified view: cards keep verdict, info, conditions and the 24-hour bar */
+body.simple-view .unit-card [id^="fuels"],
+body.simple-view .unit-card .fwi-section,
+body.simple-view .unit-card .fbp-section,
+body.simple-view .unit-card .card-fc,
+body.simple-view .unit-card .uc-foot-left,
+body.simple-view .unit-card .simple-hide { display: none !important; }
 /* Field view footer: hide GPS coords, wrap buttons to fill full width */
 body.mobile-view .uc-foot        { flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
 body.mobile-view .uc-foot-left   { display: none !important; }
@@ -1413,6 +1420,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
   <div class="topbar-right">
     <span class="tbar-time" id="clockEl">—</span>
     <button class="tbar-btn primary" id="rxToggleBtn" onclick="toggleRxDrawer()">🌐 Global Defaults</button>
+    <button class="tbar-btn" id="simpleToggleBtn" onclick="toggleSimpleView()" title="Shorter cards: hides fuel moisture, each card's 5-day row and extra buttons">☐ Simplified</button>
     <button class="tbar-btn" id="viewToggleBtn" onclick="toggleMobileView()" title="Switch between desktop and field (mobile) view">📱 Field View</button>
     <button class="tbar-btn" id="themeToggleBtn" onclick="toggleDaylight()" title="Toggle daylight/dark mode">☀ Daylight</button>
     <button class="tbar-btn" onclick="window.print()">⎙ Print Report</button>
@@ -2119,7 +2127,7 @@ function applyEventChrome(){
   tb.insertAdjacentElement('afterend',b);
   // Move the few controls the event page needs into the banner
   const acts=b.querySelector('#ebActions'), verEl=acts.querySelector('.eb-ver');
-  ['refreshBtn','themeToggleBtn','viewToggleBtn'].forEach(id=>{ const btn=document.getElementById(id); if(btn) acts.insertBefore(btn,verEl); });
+  ['refreshBtn','simpleToggleBtn','themeToggleBtn','viewToggleBtn'].forEach(id=>{ const btn=document.getElementById(id); if(btn) acts.insertBefore(btn,verEl); });
   const rb=document.getElementById('refreshBtn'); if(rb) rb.onclick=()=>{ syncEventUnits(); refreshAll(); };
   document.body.classList.add('event-mode');
   updateEventStatus();
@@ -11251,16 +11259,16 @@ function renderUnits(){
       <div id="alerts${i}"></div>
       <div id="spotwx${i}" class="spot-wx-panel" style="display:none;"></div>
       <div id="aqi${i}" class="aqi-strip" style="display:none;"></div>
-      <div id="fc${i}"></div>
+      <div id="fc${i}" class="card-fc"></div>
       <div class="uc-foot">
         <span class="uc-foot-left">
           <button class="spot-wx-link" onclick="fetchSpotWx(${i})" title="Fetch NWS point forecast summary">📡 NWS Spot Wx</button>
         </span>
         <div class="uc-foot-right">
           <button class="fc-sbtn ${isBurnDay(unit)?'accent':''}" onclick="toggleBurnDay(${i})" title="Burning this unit today? Its forecast then refreshes every 15 minutes until midnight.">${isBurnDay(unit)?'🔥 Burning today ✓':'🔥 Burning today?'}</button>
-          <button class="fc-sbtn accent" onclick="openGNG(${i})" title="Go / No-Go Checklist">✔ Go/No-Go</button>
+          <button class="fc-sbtn accent simple-hide" onclick="openGNG(${i})" title="Go / No-Go Checklist">✔ Go/No-Go</button>
           <button class="fc-sbtn accent std-only" onclick="openBurnLog(${i})" title="Burn Log">📒 Log</button>
-          <a class="fc-sbtn" href="https://app.watchduty.org/@${unit.lat.toFixed(4)},${unit.lon.toFixed(4)},12z" target="_blank" rel="noopener" title="Open in Watch Duty">🗺 Watch Duty</a>
+          <a class="fc-sbtn simple-hide" href="https://app.watchduty.org/@${unit.lat.toFixed(4)},${unit.lon.toFixed(4)},12z" target="_blank" rel="noopener" title="Open in Watch Duty">🗺 Watch Duty</a>
           <button class="fc-sbtn edit-btn" onclick="openModal(${i})">✎ Edit</button>
           <button class="fc-sbtn danger" onclick="delUnit(${i})">✕ Remove</button>
         </div>
@@ -12531,6 +12539,15 @@ function toggleMobileView(){
   localStorage.setItem('bw_mobile_view', isMobile ? '1' : '');
 }
 
+// toggleSimpleView — shorter cards (no fuel moisture, card 5-day row or
+// extra buttons). Off by default; remembered on this device.
+function toggleSimpleView(){
+  const on = document.body.classList.toggle('simple-view');
+  const btn = document.getElementById('simpleToggleBtn');
+  if(btn) btn.textContent = (on ? '☑' : '☐') + ' Simplified';
+  localStorage.setItem('bw_simple_view', on ? '1' : '');
+}
+
 // toggleDaylight — switches between dark amber theme and light daylight theme.
 function toggleDaylight(){
   const isLight = document.body.classList.toggle('daylight');
@@ -12546,6 +12563,11 @@ function toggleDaylight(){
     document.body.classList.add('daylight');
     const btn = document.getElementById('themeToggleBtn');
     if(btn) btn.textContent = '🌙 Dark';
+  }
+  if(localStorage.getItem('bw_simple_view') === '1'){
+    document.body.classList.add('simple-view');
+    const btn = document.getElementById('simpleToggleBtn');
+    if(btn) btn.textContent = '☑ Simplified';
   }
   const savedMobile = localStorage.getItem('bw_mobile_view');
   const isMobileBrowser = /Mobi|Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
