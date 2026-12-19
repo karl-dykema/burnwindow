@@ -286,6 +286,7 @@ body.daylight .sum-snow { color:#2a78b8; }
   letter-spacing: 4px; text-transform: uppercase; color: var(--muted); white-space: nowrap;
 }
 .sec-div-line { flex: 1; height: 1px; background: var(--border); }
+.page-legend { font-size: 12px; gap: 10px; }
 
 /* ═══ UNITS GRID ═════════════════════════════════════════════════════════ */
 .units-grid {
@@ -1606,7 +1607,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
 </div>
 
 <!-- UNITS -->
-<div class="sec-div" style="margin-top:10px;"><span class="sec-div-label">Burn Units</span><div class="sec-div-line"></div></div>
+<div class="sec-div" style="margin-top:10px;"><span class="sec-div-label">Burn Units</span><div class="sec-div-line"></div><span class="hourly-legend page-legend"><span class="hl-item"><span class="hl-dot in"></span>In Rx</span><span class="hl-item"><span class="hl-dot marginal"></span>Marginal</span><span class="hl-item"><span class="hl-dot out"></span>Out</span></span></div>
 <div class="units-grid" id="unitsGrid"></div>
 <div style="padding:10px 0 0;"><div class="add-unit" onclick="openModal()"><span style="font-size:20px">＋</span> Add Burn Unit</div></div>
 <div class="event-sheet-note">Units come from the planning sheet. To change one, edit the sheet.</div>
@@ -2056,7 +2057,7 @@ function updateWxAge(i){
   const t=wx._fetchedAt||(Date.now()-wxCacheAge(u.lat,u.lon)), age=Date.now()-t, max=unitWxMaxAge(u);
   const m=Math.round(age/60000);
   el.textContent='⟳ Forecast '+(m<1?'just updated':m<60?m+' min old':(Math.round(m/6)/10)+' hr old')
-    +(wx._src==='shared'?' · shared copy':'')+(wx._stale?' · offline':'');
+    +(wx._stale?' · offline':'');
   el.className='uc-tag wx-age '+(wx._stale||age>2*max?'old':age>max?'aging':'fresh');
 }
 function refreshUnitWx(i){
@@ -2737,10 +2738,28 @@ function evalFDay(daily,fi,rx,dirOverride){
   return fail?'out':marg?'marginal':'in';
 }
 
+// One line of unit facts on the card: acres · habitat · org · crew. The
+// tooltip keeps the longer sheet details (terrain, breaks, equipment…).
+function unitInfoTag(unit){
+  const inf=unit.info||{};
+  const parts=[unit.acres&&unit.acres+' ac', unit.habitat, inf.partner,
+    inf.complexity&&inf.complexity+' complexity', inf.crew&&'Crew '+inf.crew].filter(Boolean);
+  if(!parts.length) return '';
+  const tip=[inf.terrain&&'Terrain: '+inf.terrain, inf.breaks&&'Breaks: '+inf.breaks,
+    inf.equipment&&'Equipment: '+inf.equipment,
+    inf.county&&inf.county.trim()+' County'+(inf.township?', '+inf.township.trim()+' Twp':''),
+    inf.planSubmitted&&'Burn plan submitted: '+inf.planSubmitted].filter(Boolean).join('\n');
+  const oc=orgColor(unit);
+  return `<span class="uc-tag uc-info" style="${oc?'border-left:3px solid '+oc:''}"${tip?` title="${escHtml(tip)}"`:''}>${escHtml(parts.join(' · '))}</span>`;
+}
+
+function noUnitRxNote(){
+  return '<span style="color:var(--muted2);font-size:12px">'+(EVENT?'No Rx in sheet · standard Rx used':'Using global prescription')+'</span>';
+}
 function buildRxSummary(unit){
   const rx=unit.rx;
   const snowOk=unit.burnOkWithSnow;
-  if(!rx&&!snowOk) return '<span style="color:var(--muted2);font-size:10px">Using global prescription</span>';
+  if(!rx&&!snowOk) return noUnitRxNote();
   const parts=[];
   if(rx){
     if(rx.rhMin!=null||rx.rhMax!=null) parts.push(`RH ${rx.rhMin??'—'}–${rx.rhMax??'—'}%`);
@@ -2749,7 +2768,7 @@ function buildRxSummary(unit){
     if(rx.precipMax!=null) parts.push(`Precip <${rx.precipMax}%`);
     if(rx.dirs&&rx.dirs.length) parts.push('Wind '+windDirThresh(rx));
   }
-  if(!parts.length&&!snowOk) return '<span style="color:var(--muted2);font-size:10px">Using global prescription</span>';
+  if(!parts.length&&!snowOk) return noUnitRxNote();
   let html=parts.map(p=>`<span class="uc-rx-pill">${p}</span>`).join('');
   if(snowOk) html+=`<span class="uc-rx-pill" style="color:#5bb8f5;border-color:rgba(91,184,245,.35)">❄ snow OK</span>`;
   return html;
@@ -10705,7 +10724,7 @@ async function fetchRawsFWI(unitIdx, lat, lon, rxActive, openMeteoComps, chainSt
     if(!stations || stations.length === 0){
       renderGrid(
         openMeteoComps,
-        '📊 No nearby station data — FWI from Open-Meteo forecast model',
+        '📊 FWI from forecast',
         'model'
       );
       return;
@@ -10766,7 +10785,7 @@ async function fetchRawsFWI(unitIdx, lat, lon, rxActive, openMeteoComps, chainSt
   if(!chosen){
     renderGrid(
       openMeteoComps,
-      '⚠ No station with required data within range — showing model estimate',
+      '📊 FWI from forecast',
       'warn'
     );
     return;
@@ -10789,7 +10808,7 @@ async function fetchRawsFWI(unitIdx, lat, lon, rxActive, openMeteoComps, chainSt
   if(!obsNearNoon){
     renderGrid(
       openMeteoComps,
-      '📡 ' + (chosen.NAME || stId) + ' · obs outside 10am–4pm window (FWI needs near-noon reading) · using forecast model',
+      '📊 FWI from forecast',
       'model'
     );
     return;
@@ -10822,12 +10841,8 @@ async function fetchRawsFWI(unitIdx, lat, lon, rxActive, openMeteoComps, chainSt
     ? ' · <span title="Historical chain (' + chainDays + ' days) — FFMC converged, BUI still building (converges ~42 days)" style="color:var(--marginal)">⛓ chain ' + chainDays + 'd</span>'
     : ' · <span title="No historical chain data yet — startup FFMC/DMC/DC values in use. Will improve over ~42 days." style="color:rgba(200,148,32,.7)">startup defaults</span>';
 
-  const sourceHtml = '📡 '
-    + '<strong>' + stName + '</strong>'
-    + ' (' + distKm + ' km)'
-    + srcTag
+  const sourceHtml = '📡 FWI from <strong>' + stName + '</strong> · ' + distKm + ' km'
     + obsTimeStr
-    + chainNote
     + winterNote;
 
   renderGrid(rawComps, sourceHtml, missingPrecip ? 'warn' : 'raws');
@@ -11210,10 +11225,8 @@ function renderUnits(){
         <div class="uc-name">${nameHtml(unit.name)}</div>
         <div class="verdict loading" id="v${i}"><div class="verdict-dot"></div><span>···</span></div>
         <div class="uc-details">
-          ${unit.acres?`<span class="uc-tag acres">⬛ ${unit.acres} acres</span>`:''}
           ${unit.lastBurn?`<span class="uc-tag" title="Last recorded burn">🔥 last burn ${formatDate(unit.lastBurn)}<span style="color:var(--muted2);margin-left:5px;font-size:11px">(${burnAge(unit.lastBurn)})</span></span>`:''}
-          ${unit.habitat?`<span class="uc-tag">${escHtml(unit.habitat)}</span>`:''}
-          ${unit.info?`<span class="uc-tag" style="${orgColor(unit)?'border-left:3px solid '+orgColor(unit):''}" title="${escHtml([unit.info.terrain&&'Terrain: '+unit.info.terrain, unit.info.breaks&&'Breaks: '+unit.info.breaks, unit.info.equipment&&'Equipment: '+unit.info.equipment, unit.info.county&&unit.info.county.trim()+' County'+(unit.info.township?', '+unit.info.township.trim()+' Twp':''), unit.info.planSubmitted&&'Burn plan submitted: '+unit.info.planSubmitted].filter(Boolean).join('\n'))}">${escHtml([unit.info.partner, unit.info.complexity&&unit.info.complexity+' complexity', unit.info.crew&&'Crew size: '+unit.info.crew].filter(Boolean).join(' · '))}</span>`:''}
+          ${unitInfoTag(unit)}
           <span class="uc-tag wx-age" id="wxage${i}" onclick="refreshUnitWx(${i})" title="How old this unit's forecast is (green fresh, amber aging, red old). Tap to refresh it now.">⟳ Forecast loading…</span>
           ${isBurnDay(unit)?`<span class="uc-tag burnday-tag" title="Forecast refreshes every 15 min today">🔥 BURN DAY · wx every 15 min</span>`:''}
           <span id="snowTag${i}" style="flex-basis:100%;display:flex;flex-direction:column;gap:3px;"></span>
@@ -11227,11 +11240,6 @@ function renderUnits(){
       <div class="hourly-section">
         <div class="hourly-label-row">
           <span class="hourly-lbl">24-Hour Prescription Window</span>
-          <div class="hourly-legend">
-            <div class="hl-item"><div class="hl-dot in"></div>In Rx</div>
-            <div class="hl-item"><div class="hl-dot marginal"></div>Marginal</div>
-            <div class="hl-item"><div class="hl-dot out"></div>Out</div>
-          </div>
         </div>
         <div class="hourly-bar" id="hbar${i}">${Array(24).fill('<div class="hcell nodata"></div>').join('')}</div>
     <div class="hourly-time-row" id="simTimeRow"></div>
@@ -11245,13 +11253,13 @@ function renderUnits(){
       <div id="aqi${i}" class="aqi-strip" style="display:none;"></div>
       <div id="fc${i}"></div>
       <div class="uc-foot">
-        <span class="uc-foot-left">📍 ${unit.lat.toFixed(4)}, ${unit.lon.toFixed(4)}
+        <span class="uc-foot-left">
           <button class="spot-wx-link" onclick="fetchSpotWx(${i})" title="Fetch NWS point forecast summary">📡 NWS Spot Wx</button>
         </span>
         <div class="uc-foot-right">
           <button class="fc-sbtn ${isBurnDay(unit)?'accent':''}" onclick="toggleBurnDay(${i})" title="Burning this unit today? Its forecast then refreshes every 15 minutes until midnight.">${isBurnDay(unit)?'🔥 Burning today ✓':'🔥 Burning today?'}</button>
           <button class="fc-sbtn accent" onclick="openGNG(${i})" title="Go / No-Go Checklist">✔ Go/No-Go</button>
-          <button class="fc-sbtn accent" onclick="openBurnLog(${i})" title="Burn Log">📒 Log</button>
+          <button class="fc-sbtn accent std-only" onclick="openBurnLog(${i})" title="Burn Log">📒 Log</button>
           <a class="fc-sbtn" href="https://app.watchduty.org/@${unit.lat.toFixed(4)},${unit.lon.toFixed(4)},12z" target="_blank" rel="noopener" title="Open in Watch Duty">🗺 Watch Duty</a>
           <button class="fc-sbtn edit-btn" onclick="openModal(${i})">✎ Edit</button>
           <button class="fc-sbtn danger" onclick="delUnit(${i})">✕ Remove</button>
@@ -11330,10 +11338,8 @@ function renderUnits(){
           // Set interim source label — RAWS fetch will overwrite with station name
           const srcElInit = document.getElementById('fwiSource' + i);
           if(srcElInit) srcElInit.innerHTML = getGlffToken()
-            ? '⟳ Querying nearest RAWS station…'
-            : chainState
-              ? '📊 Model (Open-Meteo noon · FWI chain: ' + chainState.days + '-day history)'
-              : '📊 Model (Open-Meteo noon · startup FFMC — chain loading…)';
+            ? '⟳ Checking nearest station…'
+            : '📊 FWI from forecast';
 
           if(anyOob){
             const vEl2 = document.getElementById('v' + i);
@@ -11499,7 +11505,7 @@ function renderUnits(){
           </button>`;
         }).join('');
         fcEl.innerHTML=`<div class="fc-section">
-          <div class="fc-hdr"><span class="fc-lbl">5-Day Outlook</span><span class="fc-src" style="font-size:10px;color:var(--muted2)">↑ click a day to view its window</span></div>
+          <div class="fc-hdr"><span class="fc-lbl">5-Day Outlook</span></div>
           <div class="fc-strip" id="fcs${i}">${daysHtml}</div>
         </div>`;
       }
