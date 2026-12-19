@@ -273,6 +273,8 @@ body::before {
 .sum-fold-chev { margin-left: auto; color: var(--muted); transition: transform .18s; }
 .sum-out-fold[open] .sum-fold-chev { transform: rotate(180deg); }
 .sum-out-list { margin: 8px 0 0; }
+.summary-bar > .sim-group-hdr { grid-column: 1/-1; margin: 8px 0 0; }
+.summary-bar > .sim-group-hdr:first-child { margin-top: 0; }
 .sum-chip.in  { border-left: 3px solid var(--in); }
 .sum-chip.marginal { border-left: 3px solid var(--marginal); }
 .sum-chip.out { border-left: 3px solid var(--out); }
@@ -5012,7 +5014,8 @@ function renderSummary(summaries){
   const tile=s=>{
     const label=s.verdict==='in'?'IN RX':s.verdict==='marginal'?'MARGINAL':'OUT';
     const w=wxStore[s.idx]?.wx, sn=w?getSnowDepthIn(w):0;
-    return `<div class="sum-chip ${s.verdict}" onclick="document.getElementById('card${s.idx}')?.scrollIntoView({behavior:'smooth',block:'center'})">
+    const oc=orgColor(units[s.idx]);
+    return `<div class="sum-chip ${s.verdict}"${oc?` style="border-left-color:${oc}"`:''} onclick="document.getElementById('card${s.idx}')?.scrollIntoView({behavior:'smooth',block:'center'})">
       <div class="sum-dot ${s.verdict}"></div>
       <span class="sum-name" title="${escHtml(s.name)}">${nameHtml(s.name)}</span>
       ${sn>=0.1?`<span class="sum-snow" title="Snow on the ground">❄ ${sn}"</span>`:''}
@@ -5023,12 +5026,29 @@ function renderSummary(summaries){
   const nMg=summaries.filter(s=>s.verdict==='marginal').length;
   const outs=summaries.filter(isOut);
   const live=summaries.filter(s=>!isOut(s));
+  // Group by org (same order and colours as the map and 5-day panel)
+  const orgs=orgList(), orgIdx=s=>{ const p=units[s.idx]?.info?.partner; const k=orgs.findIndex(o=>o.id===p); return k<0?orgs.length:k; };
+  const grouped=list=>{
+    if(!orgs.length) return list.map(tile).join('');
+    const sorted=[...list].sort((a,b)=>orgIdx(a)-orgIdx(b)||(order[a.verdict]??2)-(order[b.verdict]??2));
+    let last=-1, html='';
+    sorted.forEach(s=>{
+      const k=orgIdx(s);
+      if(k!==last){
+        last=k; const o=orgs[k], n=sorted.filter(x=>orgIdx(x)===k).length;
+        html+='<div class="sim-group-hdr"><i style="background:'+(o?.color||'var(--muted2)')+'"></i>'
+          +escHtml(o?(o.name&&o.name!==o.id?o.id+' · '+o.name:o.id):'Other')+' <span>'+n+'</span></div>';
+      }
+      html+=tile(s);
+    });
+    return html;
+  };
   const cnt=(n,cls,lbl)=>`<span class="sum-count ${n?'':'zero'}"><span class="sum-dot ${cls}"></span>${n} ${lbl}</span>`;
   bar.innerHTML=`<div class="sum-counts">${cnt(nIn,'in','In Rx')}${cnt(nMg,'marginal','Marginal')}${cnt(outs.length,'out','Out')}</div>`
-    +live.map(tile).join('')
+    +grouped(live)
     +(outs.length?`<details class="sum-out-fold"${_sumOutOpen?' open':''} ontoggle="_sumOutOpen=this.open">
         <summary><span class="sum-dot out"></span>${outs.length===summaries.length?'All '+outs.length+' units':outs.length+' unit'+(outs.length>1?'s':'')} out of Rx<span class="sum-fold-chev">▾</span></summary>
-        <div class="summary-bar sum-out-list">${outs.map(tile).join('')}</div>
+        <div class="summary-bar sum-out-list">${grouped(outs)}</div>
       </details>`:'');
 }
 
