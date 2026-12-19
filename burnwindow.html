@@ -448,6 +448,10 @@ body.daylight .sum-snow { color:#2a78b8; }
 .cr > span { padding: 7px 14px 7px 0; border-bottom: 1px solid var(--border); min-height: 18px; }
 .cr > span.cr-t, .cr > span.cr-sub { padding-right: 0; }
 .cr:last-child > span { border-bottom: none; }
+.cr-grp { grid-column: 1/-1; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted2); padding: 9px 0 0; }
+.cr.in-grp:not(.grp-end) > span { border-bottom: none; padding-bottom: 4px; }
+.cr.in-grp > span { padding-top: 4px; }
+.cr.in-grp > span.cr-l { padding-left: 12px; }
 .cr.has-sub > span:not(.cr-s0):not(.cr-sub) { border-bottom: none; padding-bottom: 1px; }
 .cr > span.cr-s0, .cr > span.cr-sub { padding-top: 0; align-self: stretch; }
 .cr > span.cr-sub { grid-column: 2 / -1; }
@@ -2961,6 +2965,7 @@ function condStatusFor(v, lo, hi){
 // sits against the prescription (green band = in Rx, tick = now) · the limit.
 // Wind direction gets an 8-sector strip instead: each sector shaded by its
 // grade (preferred / mitigated / excluded), the current one marked.
+const WIND_GROUP=['Wind','Gust','Dir'];
 function condRowsHtml(cells, n, rx){
   const pct=(v,max,min=0)=>Math.max(0,Math.min(100,(v-min)/(max-min)*100));
   const bar=(v,lo,hi,max,min=0)=>{
@@ -2986,7 +2991,10 @@ function condRowsHtml(cells, n, rx){
   return cells.filter(c=>!(c.label==='Overall'&&c.thresh==='current')).map(c=>{
     const th=String(c.thresh).replace(/<span class="cc-sub">.*$/,'');
     const sb=sub[c.label];
-    return `<div class="cr ${c.status}${sb?' has-sub':''}"><span class="cr-l">${c.label}</span><span class="cr-v">${c.value}</span>`
+    // Speed, gust and direction sit together under one "Wind" heading
+    const inWind=WIND_GROUP.includes(c.label), lbl={Wind:'Speed'}[c.label]||c.label;
+    return (c.label==='Wind'?'<div class="cr-grp">Wind</div>':'')
+      +`<div class="cr ${c.status}${sb?' has-sub':''}${inWind?' in-grp':''}${c.label==='Dir'?' grp-end':''}"><span class="cr-l">${lbl}</span><span class="cr-v">${c.value}</span>`
       +`<span class="cr-b">${vis[c.label]?vis[c.label]():''}</span><span class="cr-t">${th}</span>`
       +(sb?`<span class="cr-s0"></span><span class="cr-sub">${sb}</span>`:'')+`</div>`;
   }).join('');
