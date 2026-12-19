@@ -3176,6 +3176,11 @@ function fuelMoistureAt(wx, idx, chainState){
 // rain or melted snow). The 100-hr closes 31.6% of the gap to it per day.
 const NFDRS_100_FACTOR = 1 - 0.87 * Math.exp(-0.24);   // 0.316
 function nfdrsBoundary(emcBar, pdur){ return ((24 - pdur) * emcBar + pdur * (0.5 * pdur + 41)) / 24; }
+function snowCoveredOn(wx, dateStr, idxs){
+  if(estSnowPackIn(wx, dateStr) >= SNOW_COVER_IN) return true;
+  const sd = wx?.hourly?.snow_depth; if(!sd || !idxs) return false;
+  return idxs.some(i => (sd[i] || 0) * 39.3701 >= SNOW_COVER_IN);   // m → in
+}
 function nfdrsDayInputs(wx, idxs){
   const H = wx?.hourly; if(!H || !idxs || idxs.length < 12) return null;
   let tmax = -Infinity, tmin = Infinity, rhmax = -Infinity, rhmin = Infinity, pdur = 0, iMax = -1;
@@ -3211,7 +3216,10 @@ function fwiChainThrough(wx, beforeDate){
     dc   = stepDC(dc,   o.tC, o.precipMm, month);
     const nd = nfdrsDayInputs(wx, byDay[dt]);
     if(nd){
-      const b = nfdrsBoundary(nd.emcBar, nd.pdur);
+      // Snow on the ground keeps the dead fuels under it near saturation:
+      // they wet toward FM_SOAKED instead of drying toward the air's EMC.
+      const b = snowCoveredOn(wx, dt, byDay[dt]) ? Math.max(FM_SOAKED, nfdrsBoundary(nd.emcBar, nd.pdur))
+                                                 : nfdrsBoundary(nd.emcBar, nd.pdur);
       fm10  = b + (fm10 - b) * FM_LAG10;
       fm100 = fm100 + (b - fm100) * NFDRS_100_FACTOR;
     } else {

@@ -115,6 +115,7 @@ console.log('\nFWI chain + noon inputs');
   const B = load(['stepFFMC', 'stepDMC', 'stepDC', 'computeEMC', 'computeFWI', 'FWI_OBS_HOUR', 'fwiDailyInputs',
     'FM_LAG10', 'FM_LAG100', 'fwiChainThrough', 'wxLocalNow', 'browserLocalDate', 'wxNowIdx',
     'NFDRS_100_FACTOR', 'nfdrsBoundary', 'nfdrsDayInputs', 'fuelLevelTRH',
+    'snowCoveredOn', 'estSnowPackIn', 'SNOW_COVER_IN', 'SNOW_MELT_IN_PER_F', 'FM_SOAKED',
     'fahrenheitToCelsius', 'mphToKmh', 'getNoonValues']);
   // 5 days of hourly data: temp = 50 + hour, RH 40, wind 10 mph, 0.1" rain at 18:00 on day 2
   const H = { time: [], temperature_2m: [], relative_humidity_2m: [], wind_speed_10m: [], precipitation: [] };
@@ -246,7 +247,8 @@ console.log('\nDead fuel moisture: rain, fog/dew, sun and clouds');
 {
   const B = load(['computeEMC', 'computeFuelMoisture', 'fuelLevelTRH', 'FM_SOAKED', 'FM_DEW_RH', 'fmHourly',
     'fuelMoistureAt', 'NFDRS_100_FACTOR', 'nfdrsBoundary', 'nfdrsDayInputs', 'FM_LAG10', 'FM_LAG100',
-    'stepFFMC', 'stepDMC', 'stepDC', 'FWI_OBS_HOUR', 'fwiDailyInputs', 'fwiChainThrough']);
+    'stepFFMC', 'stepDMC', 'stepDC', 'FWI_OBS_HOUR', 'fwiDailyInputs', 'fwiChainThrough',
+    'snowCoveredOn', 'estSnowPackIn', 'SNOW_COVER_IN', 'SNOW_MELT_IN_PER_F']);
   const mk = (n, f) => { const H = { time: [], temperature_2m: [], relative_humidity_2m: [], precipitation: [], cloud_cover: [], is_day: [], wind_speed_10m: [] };
     for(let i = 0; i < n; i++){ const d = '2026-04-' + String(1 + Math.floor(i / 24)).padStart(2, '0'), h = i % 24;
       H.time.push(d + 'T' + String(h).padStart(2, '0') + ':00'); const v = f(i, h);
@@ -271,6 +273,12 @@ console.log('\nDead fuel moisture: rain, fog/dew, sun and clouds');
   const c7 = B.fwiChainThrough(wk, '2026-04-08'), c14 = B.fwiChainThrough(wk, '2026-04-15');
   check('a rainy week wets the 100-hr (> 25%)', c7.fm100_chain > 25, c7.fm100_chain);
   check('a dry week after brings it down', c14.fm100_chain < c7.fm100_chain - 5, c7.fm100_chain + ' → ' + c14.fm100_chain);
+  // Same dry week, but with 2" of snow on the ground the whole time
+  const days = [...Array(14)].map((_, d) => '2026-04-' + String(1 + d).padStart(2, '0'));
+  const snowy = { ...wk, daily: { time: days, snowfall_sum: days.map((_, d) => d === 6 ? 2 / 0.3937 : 0),
+    temperature_2m_max: days.map(() => 30), temperature_2m_min: days.map(() => 20) } };
+  const s14 = B.fwiChainThrough(snowy, '2026-04-15');
+  check('snow cover stops the 100-hr drying (stays ≥ the wet-week value)', s14.fm100_chain >= c7.fm100_chain, c7.fm100_chain + ' → ' + s14.fm100_chain);
 }
 
 console.log('\nSnow on the ground (snowfall pack minus degree-day melt)');
