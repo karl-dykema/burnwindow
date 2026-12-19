@@ -2219,8 +2219,8 @@ function renderRxFlow(){
     +step(3,'✔ Each hour vs. prescription',`<div class="rf-chips">`
       +`<span class="rf-chip">RH ${rx.rhMin}–${rx.rhMax}%</span>`
       +`<span class="rf-chip">Wind ${rx.windMin}–${rx.windMax} mph</span>`
-      +`<span class="rf-chip">Temp ≥ ${rx.tempMin}°F</span>`
-      +`<span class="rf-chip">Rain ≤ ${rx.precipMax}%</span>`
+      +`<span class="rf-chip">Temp min ${rx.tempMin}°F</span>`
+      +`<span class="rf-chip">Rain max ${rx.precipMax}%</span>`
       +`<span class="rf-chip">Wind direction</span></div>`)
     +arrow
     +`<div class="rf-out3">`
@@ -2836,8 +2836,8 @@ function buildRxSummary(unit){
   if(rx){
     if(rx.rhMin!=null||rx.rhMax!=null) parts.push(`RH ${rx.rhMin??'—'}–${rx.rhMax??'—'}%`);
     if(rx.windMin!=null||rx.windMax!=null) parts.push(`Wind ${rx.windMin??'—'}–${rx.windMax??'—'} mph`);
-    if(rx.tempMin!=null) parts.push(`Temp >${rx.tempMin}°F`);
-    if(rx.precipMax!=null) parts.push(`Precip <${rx.precipMax}%`);
+    if(rx.tempMin!=null) parts.push(`Temp min ${rx.tempMin}°F`);
+    if(rx.precipMax!=null) parts.push(`Precip max ${rx.precipMax}%`);
     if(rx.dirs&&rx.dirs.length) parts.push('Wind '+windDirThresh(rx));
   }
   if(!parts.length&&!snowOk) return noUnitRxNote();
@@ -3856,10 +3856,10 @@ function selectForecastDay(unitIdx, fi){
       const cells2=[
         {label:'RH',        value:Math.round(rh)+'%',           thresh:rx.rhMin+'–'+rx.rhMax+'%',        status:condStatusFor(rh,rx.rhMin,rx.rhMax)},
         {label:'Wind',      value:Math.round(wind)+' mph',       thresh:rx.windMin+'–'+rx.windMax, status:condStatusFor(wind,rx.windMin,rx.windMax)},
-        {label:'Gust',      value:gustN!=null?Math.round(gustN)+' mph':'—', thresh:rx.gustMax?'<'+rx.gustMax:'no limit', status:gustStatus},
+        {label:'Gust',      value:gustN!=null?Math.round(gustN)+' mph':'—', thresh:rx.gustMax?'max '+rx.gustMax:'no limit', status:gustStatus},
         {label:'Dir',       value:dir,                           thresh:windDirCellText(wdir,wind,rx), status:windDirStatus(wdir,wind,rx)},
-        {label:'Temp',      value:Math.round(temp)+'°F',         thresh:'>'+rx.tempMin+'°F',              status:condStatusFor(temp,rx.tempMin,null)},
-        {label:'Precip',    value:precip+'%',                    thresh:'<'+rx.precipMax+'%',             status:condStatusFor(precip,null,rx.precipMax)},
+        {label:'Temp',      value:Math.round(temp)+'°F',         thresh:'min '+rx.tempMin+'°F',              status:condStatusFor(temp,rx.tempMin,null)},
+        {label:'Precip',    value:precip+'%',                    thresh:'max '+rx.precipMax+'%',             status:condStatusFor(precip,null,rx.precipMax)},
         {label:'Vent',      value:viN.vi,                         thresh:viN.label+viSubLine(viN),  status:viN.cls==='vi-good'?'good':viN.cls==='vi-marginal'?'warn':'bad'},
         {label:'Overall',   value:fv==='in'?'IN RX':fv==='marginal'?'MARGINAL':'OUT', thresh:'noon est.', status:fv==='in'?'good':fv==='marginal'?'warn':'bad'},
       ];
@@ -11292,10 +11292,10 @@ function refreshUnitRx(idx){
     const cells2 = [
       {label:'RH',         value:Math.round(cur.relative_humidity_2m)+'%',    thresh:rxActive.rhMin+'–'+rxActive.rhMax+'%',     status:condStatusFor(cur.relative_humidity_2m, rxActive.rhMin, rxActive.rhMax)},
       {label:'Wind',       value:Math.round(cur.wind_speed_10m)+' mph',        thresh:rxActive.windMin+'–'+rxActive.windMax, status:condStatusFor(cur.wind_speed_10m, rxActive.windMin, rxActive.windMax)},
-      {label:'Gust',       value:curGust!=null?Math.round(curGust)+' mph':'—', thresh:rxActive.gustMax?'<'+rxActive.gustMax:'no limit', status:gustStatus},
+      {label:'Gust',       value:curGust!=null?Math.round(curGust)+' mph':'—', thresh:rxActive.gustMax?'max '+rxActive.gustMax:'no limit', status:gustStatus},
       {label:'Dir',        value:dir,                                           thresh:windDirCellText(cur.wind_direction_10m,cur.wind_speed_10m,rxActive),  status:windDirStatus(cur.wind_direction_10m,cur.wind_speed_10m,rxActive)},
-      {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',           thresh:'>'+rxActive.tempMin+'°F',                 status:condStatusFor(cur.temperature_2m, rxActive.tempMin, null)},
-      {label:'Precip',     value:cur.precipitation_probability+'%',             thresh:'<'+rxActive.precipMax+'%',                status:condStatusFor(cur.precipitation_probability, null, rxActive.precipMax)},
+      {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',           thresh:'min '+rxActive.tempMin+'°F',                 status:condStatusFor(cur.temperature_2m, rxActive.tempMin, null)},
+      {label:'Precip',     value:cur.precipitation_probability+'%',             thresh:'max '+rxActive.precipMax+'%',                status:condStatusFor(cur.precipitation_probability, null, rxActive.precipMax)},
       {label:'Vent',       value:viData.vi,                                      thresh:viData.label+viSubLine(viData),status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
       {label:'Overall',    value:verdict==='in'?'IN RX':verdict==='marginal'?'MARGINAL':'OUT', thresh:'current', status:verdict==='in'?'good':verdict==='marginal'?'warn':'bad'},
     ];
@@ -11602,10 +11602,10 @@ function renderUnits(){
         const cells2=[
           {label:'RH',         value:Math.round(cur.relative_humidity_2m)+'%',    thresh:rxActive.rhMin+'–'+rxActive.rhMax+'%',       status:condStatusFor(cur.relative_humidity_2m,rxActive.rhMin,rxActive.rhMax)},
           {label:'Wind',       value:Math.round(cur.wind_speed_10m)+' mph',        thresh:rxActive.windMin+'–'+rxActive.windMax, status:condStatusFor(cur.wind_speed_10m,rxActive.windMin,rxActive.windMax)},
-          {label:'Gust',       value:curGust!=null?Math.round(curGust)+' mph':'—', thresh:rxActive.gustMax?'<'+rxActive.gustMax:'no limit', status:gustStatus},
+          {label:'Gust',       value:curGust!=null?Math.round(curGust)+' mph':'—', thresh:rxActive.gustMax?'max '+rxActive.gustMax:'no limit', status:gustStatus},
           {label:'Dir',        value:dir, thresh:windDirCellText(cur.wind_direction_10m,cur.wind_speed_10m,rxActive), status:windDirStatus(cur.wind_direction_10m,cur.wind_speed_10m,rxActive)},
-          {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',          thresh:'>'+rxActive.tempMin+'°F',                   status:condStatusFor(cur.temperature_2m,rxActive.tempMin,null)},
-          {label:'Precip',     value:cur.precipitation_probability+'%',            thresh:'<'+rxActive.precipMax+'%',                  status:condStatusFor(cur.precipitation_probability,null,rxActive.precipMax)},
+          {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',          thresh:'min '+rxActive.tempMin+'°F',                   status:condStatusFor(cur.temperature_2m,rxActive.tempMin,null)},
+          {label:'Precip',     value:cur.precipitation_probability+'%',            thresh:'max '+rxActive.precipMax+'%',                  status:condStatusFor(cur.precipitation_probability,null,rxActive.precipMax)},
           {label:'Vent',       value:viData.vi, thresh:viData.label+viSubLine(viData), status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
           {label:'Overall',    value:verdict==='in'?'IN RX':verdict==='marginal'?'MARGINAL':'OUT', thresh:'current', status:verdict==='in'?'good':verdict==='marginal'?'warn':'bad'},
         ];
