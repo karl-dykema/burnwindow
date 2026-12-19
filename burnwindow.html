@@ -2978,7 +2978,8 @@ function condRowsHtml(cells, n, rx){
     Gust: ()=>bar(n.gust, 0, rx.gustMax??null, Math.max(40, n.gust||0)),
     Dir:  ()=>compass(n.deg),
     Temp: ()=>bar(n.temp, rx.tempMin, null, 100),
-    Precip:()=>bar(n.precip, 0, rx.precipMax, 100),
+    // zoomed to 3× the limit (or the value) so a 10% limit isn't a sliver
+    Precip:()=>bar(n.precip, 0, rx.precipMax, Math.min(100, Math.max(30, (rx.precipMax||10)*3, (n.precip||0)*1.1))),
     Vent: ()=>bar(n.vi, 300, null, Math.max(1000, (n.vi||0)*1.15)),
   };
   const sub={ Vent: n.viObj?.mixFt!=null ? `mix ${Number(n.viObj.mixFt).toLocaleString()} ft · transport ${n.viObj.transMph} mph` : '' };
