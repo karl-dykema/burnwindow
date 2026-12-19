@@ -94,4 +94,6 @@ async function aqi() {
   console.log('aqi:', Object.keys(out).length, 'of', units.length, 'units');
 }
 
-(async () => { await wx(); await raws(); await aqi(); })().catch(e => { console.error(e); process.exit(1); });
+// sync.json: when this job last checked the sheet, so the page can say
+// "checked 12 min ago" even when no unit changed (units file not rewritten)
+(async () => { await wx(); await raws(); await aqi(); writeJ('sync.json', { checkedAt: now() }); })().catch(e => { console.error(e); process.exit(1); });

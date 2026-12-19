@@ -2054,7 +2054,7 @@ async function syncEventUnits(){
   }catch(e){
     console.warn('[event] sheet sync failed:', e.message);
     const c=eventSheet(); if(c) c.error=e.message, localStorage.setItem(EVENT_SHEET_KEY, JSON.stringify(c));
-  }finally{ _eventSyncBusy=false; updateEventStatus(); }
+  }finally{ _eventSyncBusy=false; updateEventStatus(); refreshEventChecked(); }
 }
 // Freshness badge: green within the unit's refresh interval, amber up to
 // twice it, red beyond (or when only an offline copy was available)
@@ -2091,12 +2091,24 @@ function _wxRefreshTick(){
 }
 
 function agoText(t){ if(!t) return '—'; const m=Math.round((Date.now()-t)/60000); return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'; }
+// When the sync job last checked the sheet (sync.json on the shared copy);
+// the units file itself only changes when a unit does.
+let _eventCheckedAt=0;
+function refreshEventChecked(){
+  fetchPrecache('sync.json').then(j=>{
+    const t=j&&Date.parse(j.checkedAt);
+    if(t&&t!==_eventCheckedAt){ _eventCheckedAt=t; updateEventStatus(); }
+  });
+}
 function updateEventStatus(){
   const el=document.getElementById('ebSync'); if(!el||!EVENT) return;
   const d=eventSheet();
   if(!d){ el.innerHTML='⚠ units not loaded yet — <a href="#" onclick="syncEventUnits();return false">retry</a>'; return; }
   const un=(d.unlocated||[]);
-  el.innerHTML='📋 '+d.units.length+' units · sheet updated '+agoText(Date.parse(d.changedAt))
+  const chk=_eventCheckedAt;
+  el.innerHTML='📋 '+d.units.length+' units'
+    +(chk?' · sheet checked '+agoText(chk):'')
+    +' · last change '+agoText(Date.parse(d.changedAt))
     +(d.error?' <span style="color:var(--marginal)">(offline, saved copy)</span>':'')
     +(un.length?'<div style="color:var(--marginal);margin-top:3px">⚠ No location: '+un.map(escHtml).join(', ')+'</div>':'');
 }
