@@ -1,5 +1,6 @@
 # Keeps the Burn Week 2027 unit list in step with the organisers' planning
-# workbook. Every ~10 minutes (GitHub may run it a little later), on GitHub's
+# workbook. Every ~10 minutes from 6am to 10pm Michigan time (nothing at
+# night; GitHub often runs it late or skips a slot), on GitHub's
 # servers: download the workbook, keep ONLY the burn-unit tab, convert it
 # with the app's own converter (scripts/burnweek/build.js), look up missing
 # locations, and commit data/burnweek2027_units.json if the units changed.
@@ -16,7 +17,10 @@
 name: Burn Week unit sync
 on:
   schedule:
-    - cron: '3-59/10 * * * *'
+    # UTC hours 10-23 and 0-2 = 6am-10pm EDT (5am-9pm in winter). Each slot is
+    # only a chance to run: precache.js skips anything fetched in the last
+    # 20-30 min, so extra runs cost one small workbook download and nothing else.
+    - cron: '3-59/10 10-23,0-2 * * *'
   workflow_dispatch:
 permissions:
   contents: write
