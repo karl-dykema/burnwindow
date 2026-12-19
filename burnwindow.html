@@ -260,6 +260,19 @@ body::before {
   min-width: 0;
 }
 .sum-chip:hover { border-color: var(--amber); }
+.sum-counts { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: 6px 18px; font-family: var(--mono); font-size: 15px; color: var(--text); padding: 2px 2px 4px; }
+.sum-count { display: inline-flex; align-items: center; gap: 7px; }
+.sum-count.zero { color: var(--muted2); }
+.sum-count.zero .sum-dot { box-shadow: none; opacity: .45; }
+.sum-out-fold { grid-column: 1/-1; }
+.sum-out-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px;
+  background: var(--panel); border: 1px solid var(--border2); border-left: 3px solid var(--out); border-radius: 3px;
+  padding: 12px 18px; font-family: var(--mono); font-size: 15px; color: var(--text); }
+.sum-out-fold > summary::-webkit-details-marker { display: none; }
+.sum-out-fold > summary:hover { border-color: var(--amber); }
+.sum-fold-chev { margin-left: auto; color: var(--muted); transition: transform .18s; }
+.sum-out-fold[open] .sum-fold-chev { transform: rotate(180deg); }
+.sum-out-list { margin: 8px 0 0; }
 .sum-chip.in  { border-left: 3px solid var(--in); }
 .sum-chip.marginal { border-left: 3px solid var(--marginal); }
 .sum-chip.out { border-left: 3px solid var(--out); }
@@ -4987,20 +5000,36 @@ function renderSimWindow5d(dayOffset){
 }
 
 // ═══ RENDER FUNCTIONS ════════════════════════════════════════════════════
+// Today's Status: a count line, then In Rx and Marginal units as tiles. Out
+// units fold into one tappable row (most days most units are out, and on a
+// phone 16 tiles fill more than a screen). The fold remembers if it's open.
+let _sumOutOpen=false;
 function renderSummary(summaries){
   const bar=document.getElementById('summaryBar');
-  // Sort: in first, then marginal, then out
   const order={in:0,marginal:1,out:2};
-  summaries.sort((a,b)=>(order[a.verdict]||2)-(order[b.verdict]||2));
-  bar.innerHTML=summaries.map((s,i)=>{
+  summaries.sort((a,b)=>(order[a.verdict]??2)-(order[b.verdict]??2));
+  const isOut=s=>s.verdict!=='in'&&s.verdict!=='marginal';
+  const tile=s=>{
     const label=s.verdict==='in'?'IN RX':s.verdict==='marginal'?'MARGINAL':'OUT';
+    const w=wxStore[s.idx]?.wx, sn=w?getSnowDepthIn(w):0;
     return `<div class="sum-chip ${s.verdict}" onclick="document.getElementById('card${s.idx}')?.scrollIntoView({behavior:'smooth',block:'center'})">
       <div class="sum-dot ${s.verdict}"></div>
       <span class="sum-name" title="${escHtml(s.name)}">${nameHtml(s.name)}</span>
-      ${(()=>{ const w=wxStore[s.idx]?.wx; const sn=w?getSnowDepthIn(w):0; return sn>=0.1?`<span class="sum-snow" title="Snow on the ground">❄ ${sn}"</span>`:''; })()}
+      ${sn>=0.1?`<span class="sum-snow" title="Snow on the ground">❄ ${sn}"</span>`:''}
       <span class="sum-status">${label}</span>
     </div>`;
-  }).join('');
+  };
+  const nIn=summaries.filter(s=>s.verdict==='in').length;
+  const nMg=summaries.filter(s=>s.verdict==='marginal').length;
+  const outs=summaries.filter(isOut);
+  const live=summaries.filter(s=>!isOut(s));
+  const cnt=(n,cls,lbl)=>`<span class="sum-count ${n?'':'zero'}"><span class="sum-dot ${cls}"></span>${n} ${lbl}</span>`;
+  bar.innerHTML=`<div class="sum-counts">${cnt(nIn,'in','In Rx')}${cnt(nMg,'marginal','Marginal')}${cnt(outs.length,'out','Out')}</div>`
+    +live.map(tile).join('')
+    +(outs.length?`<details class="sum-out-fold"${_sumOutOpen?' open':''} ontoggle="_sumOutOpen=this.open">
+        <summary><span class="sum-dot out"></span>${outs.length===summaries.length?'All '+outs.length+' units':outs.length+' unit'+(outs.length>1?'s':'')} out of Rx<span class="sum-fold-chev">▾</span></summary>
+        <div class="summary-bar sum-out-list">${outs.map(tile).join('')}</div>
+      </details>`:'');
 }
 
 
