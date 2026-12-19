@@ -1540,7 +1540,7 @@ body.mobile-view .uc-foot-right .fc-sbtn { flex: 1 1 auto; text-align: center; p
 </div>
 <div id="mapSection" class="fold-body" style="display:none;">
   <div style="position:relative;">
-    <div id="bwMap" style="height:380px;border:1px solid var(--border2);border-radius:3px;"></div>
+    <div id="bwMap" style="height:clamp(380px,65vh,640px);border:1px solid var(--border2);border-radius:3px;"></div>
     <div class="map-legend">
       <div class="map-leg-item"><span class="map-leg-dot" style="background:#8c8c8c"></span>Burn unit</div>
       <div class="map-leg-item"><span class="map-leg-dot" style="background:#ff8a1f;box-shadow:0 0 6px #ff8a1f"></span>Burning today</div>
@@ -4441,6 +4441,12 @@ function initMap(){
   // serves "API KEY REQUIRED" watermark tiles without one.
   // Note: Esri tile URLs are {z}/{y}/{x} (row before column).
   map=L.map('bwMap',{zoomControl:true});
+  // Popups never taller than the map: long unit details scroll inside the box
+  map.on('popupopen',e=>{
+    const c=e.popup.getElement()?.querySelector('.leaflet-popup-content'); if(!c) return;
+    c.style.maxHeight=Math.max(160,map.getSize().y-80)+'px'; c.style.overflowY='auto';
+    e.popup.update();
+  });
   const ESRI_CANVAS='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
   L.tileLayer(ESRI_CANVAS+'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{
     attribution:'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> contributors',
