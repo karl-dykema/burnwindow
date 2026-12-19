@@ -441,8 +441,40 @@ body.daylight .sum-snow { color:#2a78b8; }
 /* ═══ CONDITIONS GRID ════════════════════════════════════════════════════ */
 .cond-section { padding: 10px 16px; border-bottom: 1px solid var(--border); }
 /* As many boxes per row as fit (2 on phones, 3–4 on wider cards) so every value shows in full */
-.cond-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
-body.mobile-view .cond-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.cond-grid { display: grid; grid-template-columns: auto auto minmax(70px,1fr) auto; column-gap: 0; align-items: stretch; font-family: var(--mono); }
+.cr > span.cr-v, .cr > span.cr-t { display: flex; align-items: center; }
+.cr > span.cr-t { justify-content: flex-end; }
+.cr { display: contents; }
+.cr > span { padding: 7px 14px 7px 0; border-bottom: 1px solid var(--border); min-height: 18px; }
+.cr > span.cr-t, .cr > span.cr-sub { padding-right: 0; }
+.cr:last-child > span { border-bottom: none; }
+.cr.has-sub > span:not(.cr-s0):not(.cr-sub) { border-bottom: none; padding-bottom: 1px; }
+.cr > span.cr-s0, .cr > span.cr-sub { padding-top: 0; align-self: stretch; }
+.cr > span.cr-sub { grid-column: 2 / -1; }
+.cr-l { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; display: flex; align-items: center; gap: 8px; }
+.cr-l::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--border2); flex: none; }
+.cr.good .cr-l::before { background: var(--in); }
+.cr.warn .cr-l::before { background: var(--marginal); }
+.cr.bad  .cr-l::before { background: var(--out); }
+.cr-v { font-size: 16px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.cr.warn .cr-v { color: var(--marginal); }
+.cr.bad  .cr-v { color: var(--out); }
+.cr-b { display: flex; flex-direction: column; justify-content: center; gap: 4px; align-self: stretch; }
+.cr-t { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
+.cr-track { position: relative; height: 6px; background: var(--border); border-radius: 3px; }
+.cr-band { position: absolute; top: 0; bottom: 0; background: rgba(94,184,94,.35); border-radius: 3px; }
+.cr-tick { position: absolute; top: -4px; width: 3px; height: 14px; margin-left: -1.5px; border-radius: 1px; background: var(--text); }
+.cr.warn .cr-tick { background: var(--marginal); }
+.cr.bad  .cr-tick { background: var(--out); }
+.cr-sub { font-size: 12px; color: var(--muted2); line-height: 1.3; }
+@media (max-width:640px){ .cr > span { padding-right: 10px; } }
+.cr-compass { display: flex; gap: 2px; align-items: center; }
+.cr-compass i { flex: 1; height: 6px; border-radius: 1px; background: var(--border); }
+.cr-compass i.gP { background: rgba(94,184,94,.35); }
+.cr-compass i.gM { background: rgba(200,148,32,.4); }
+.cr-compass i.cur { height: 14px; background: var(--text); }
+.cr.warn .cr-compass i.cur { background: var(--marginal); }
+.cr.bad  .cr-compass i.cur { background: var(--out); }
 .cond-cell {
   background: var(--bg); border: 1px solid var(--border); border-radius: 2px;
   padding: 8px 10px; position: relative; overflow: hidden;
@@ -1172,7 +1204,7 @@ body.event-mode .rx-flow { display:grid; grid-template-columns:1fr; gap:30px; }
 
   /* ── Conditions grid ── */
   .cond-section { padding: 6px 10px !important; }
-  .cond-grid { gap: 4px !important; }
+  .cond-grid { row-gap: 0 !important; }
   .cond-cell { padding: 5px 7px !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .cond-cell.good { border-color: rgba(26,122,26,.35) !important; background: rgba(26,122,26,.05) !important; }
   .cond-cell.warn { border-color: rgba(122,96,0,.35)  !important; background: rgba(122,96,0,.05)  !important; }
@@ -1257,7 +1289,7 @@ body.event-mode .rx-flow { display:grid; grid-template-columns:1fr; gap:30px; }
 
 @media (max-width: 640px) {
   .units-grid { grid-template-columns: 1fr; }
-  .cond-grid { grid-template-columns: repeat(2, 1fr); }
+  .cond-grid { column-gap: 0; }
   .cal-grid { grid-template-columns: repeat(2,1fr); }
   .gng-grid { grid-template-columns: 1fr; }
   .log-form-row, .log-form-row2 { grid-template-columns: 1fr 1fr; }
@@ -2923,6 +2955,41 @@ function condStatusFor(v, lo, hi){
   return 'good';
 }
 
+// ═══ CONDITIONS ROWS ══════════════════════════════════════════════════════
+// One row per condition: label · value · a small bar showing where the value
+// sits against the prescription (green band = in Rx, tick = now) · the limit.
+// Wind direction gets an 8-sector strip instead: each sector shaded by its
+// grade (preferred / mitigated / excluded), the current one marked.
+function condRowsHtml(cells, n, rx){
+  const pct=(v,max,min=0)=>Math.max(0,Math.min(100,(v-min)/(max-min)*100));
+  const bar=(v,lo,hi,max,min=0)=>{
+    if(v==null||isNaN(v)) return '';
+    const a=lo!=null?pct(lo,max,min):0, b=hi!=null?pct(hi,max,min):100;
+    return `<div class="cr-track"><i class="cr-band" style="left:${a}%;width:${Math.max(0,b-a)}%"></i><i class="cr-tick" style="left:${pct(v,max,min)}%"></i></div>`;
+  };
+  const compass=(deg)=>{
+    const cur=deg!=null?degToDir(deg):null;
+    return `<div class="cr-compass">${DIRS.map(d=>`<i class="g${windGrade(d,rx)}${d===cur?' cur':''}" title="${d}: ${({P:'preferred',M:'mitigated',E:'excluded'})[windGrade(d,rx)]}"></i>`).join('')}</div>`;
+  };
+  const vis={
+    RH:   ()=>bar(n.rh, rx.rhMin, rx.rhMax, 100),
+    Wind: ()=>bar(n.wind, rx.windMin, rx.windMax, Math.max(30, (rx.windMax||15)*2, n.wind||0)),
+    Gust: ()=>bar(n.gust, 0, rx.gustMax??null, Math.max(40, n.gust||0)),
+    Dir:  ()=>compass(n.deg),
+    Temp: ()=>bar(n.temp, rx.tempMin, null, 100),
+    Precip:()=>bar(n.precip, 0, rx.precipMax, 100),
+    Vent: ()=>bar(n.vi, 300, null, Math.max(1000, (n.vi||0)*1.15)),
+  };
+  const sub={ Vent: n.viObj?.mixFt!=null ? `mix ${Number(n.viObj.mixFt).toLocaleString()} ft · transport ${n.viObj.transMph} mph` : '' };
+  return cells.filter(c=>!(c.label==='Overall'&&c.thresh==='current')).map(c=>{
+    const th=String(c.thresh).replace(/<span class="cc-sub">.*$/,'');
+    const sb=sub[c.label];
+    return `<div class="cr ${c.status}${sb?' has-sub':''}"><span class="cr-l">${c.label}</span><span class="cr-v">${c.value}</span>`
+      +`<span class="cr-b">${vis[c.label]?vis[c.label]():''}</span><span class="cr-t">${th}</span>`
+      +(sb?`<span class="cr-s0"></span><span class="cr-sub">${sb}</span>`:'')+`</div>`;
+  }).join('');
+}
+
 // ═══ VENTILATION INDEX ════════════════════════════════════════════════════
 // Michigan scale — 2026 Lower Michigan Fire Weather Area Operating Plan,
 // Appendix C; the same numbers NWS Grand Rapids prints as "Smoke dispersal":
@@ -3786,15 +3853,15 @@ function selectForecastDay(unitIdx, fi){
         isToday ? wxStore[unitIdx]?.chainState : fwiChainThrough(wx, dayDate), Number(dayDate.slice(5,7)));
       const cells2=[
         {label:'RH',        value:Math.round(rh)+'%',           thresh:rx.rhMin+'–'+rx.rhMax+'%',        status:condStatusFor(rh,rx.rhMin,rx.rhMax)},
-        {label:'Wind',      value:Math.round(wind)+' mph',       thresh:rx.windMin+'–'+rx.windMax+' mph', status:condStatusFor(wind,rx.windMin,rx.windMax)},
-        {label:'Gust',      value:gustN!=null?Math.round(gustN)+' mph':'—', thresh:rx.gustMax?'<'+rx.gustMax+' mph':'no limit', status:gustStatus},
+        {label:'Wind',      value:Math.round(wind)+' mph',       thresh:rx.windMin+'–'+rx.windMax, status:condStatusFor(wind,rx.windMin,rx.windMax)},
+        {label:'Gust',      value:gustN!=null?Math.round(gustN)+' mph':'—', thresh:rx.gustMax?'<'+rx.gustMax:'no limit', status:gustStatus},
         {label:'Dir',       value:dir,                           thresh:windDirCellText(wdir,wind,rx), status:windDirStatus(wdir,wind,rx)},
         {label:'Temp',      value:Math.round(temp)+'°F',         thresh:'>'+rx.tempMin+'°F',              status:condStatusFor(temp,rx.tempMin,null)},
         {label:'Precip',    value:precip+'%',                    thresh:'<'+rx.precipMax+'%',             status:condStatusFor(precip,null,rx.precipMax)},
         {label:'Vent',      value:viN.vi,                         thresh:viN.label+viSubLine(viN),  status:viN.cls==='vi-good'?'good':viN.cls==='vi-marginal'?'warn':'bad'},
         {label:'Overall',   value:fv==='in'?'IN RX':fv==='marginal'?'MARGINAL':'OUT', thresh:'noon est.', status:fv==='in'?'good':fv==='marginal'?'warn':'bad'},
       ];
-      cg.innerHTML=cells2.map(c=>`<div class="cond-cell ${c.status}"><div class="cc-label">${c.label}</div><div class="cc-value">${c.value}</div><div class="cc-thresh">${c.thresh}</div></div>`).join('');
+      cg.innerHTML=condRowsHtml(cells2,{rh,wind,gust:gustN,deg:wdir,temp,precip,vi:viN.vi,viObj:viN},rx);
 
       // ── Fuels row for forecast day ─────────────────────────────────────────
       // Fuel moisture is equilibrium-based: computed from noon T/RH of the
@@ -11222,8 +11289,8 @@ function refreshUnitRx(idx){
 
     const cells2 = [
       {label:'RH',         value:Math.round(cur.relative_humidity_2m)+'%',    thresh:rxActive.rhMin+'–'+rxActive.rhMax+'%',     status:condStatusFor(cur.relative_humidity_2m, rxActive.rhMin, rxActive.rhMax)},
-      {label:'Wind',       value:Math.round(cur.wind_speed_10m)+' mph',        thresh:rxActive.windMin+'–'+rxActive.windMax+' mph', status:condStatusFor(cur.wind_speed_10m, rxActive.windMin, rxActive.windMax)},
-      {label:'Gust',       value:curGust!=null?Math.round(curGust)+' mph':'—', thresh:rxActive.gustMax?'<'+rxActive.gustMax+' mph':'no limit', status:gustStatus},
+      {label:'Wind',       value:Math.round(cur.wind_speed_10m)+' mph',        thresh:rxActive.windMin+'–'+rxActive.windMax, status:condStatusFor(cur.wind_speed_10m, rxActive.windMin, rxActive.windMax)},
+      {label:'Gust',       value:curGust!=null?Math.round(curGust)+' mph':'—', thresh:rxActive.gustMax?'<'+rxActive.gustMax:'no limit', status:gustStatus},
       {label:'Dir',        value:dir,                                           thresh:windDirCellText(cur.wind_direction_10m,cur.wind_speed_10m,rxActive),  status:windDirStatus(cur.wind_direction_10m,cur.wind_speed_10m,rxActive)},
       {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',           thresh:'>'+rxActive.tempMin+'°F',                 status:condStatusFor(cur.temperature_2m, rxActive.tempMin, null)},
       {label:'Precip',     value:cur.precipitation_probability+'%',             thresh:'<'+rxActive.precipMax+'%',                status:condStatusFor(cur.precipitation_probability, null, rxActive.precipMax)},
@@ -11231,13 +11298,8 @@ function refreshUnitRx(idx){
       {label:'Overall',    value:verdict==='in'?'IN RX':verdict==='marginal'?'MARGINAL':'OUT', thresh:'current', status:verdict==='in'?'good':verdict==='marginal'?'warn':'bad'},
     ];
     // Update conditions grid to 4-col for 8 cells
-    cg.innerHTML = cells2.map(c =>
-      '<div class="cond-cell ' + c.status + '">'
-      + '<div class="cc-label">' + c.label + '</div>'
-      + '<div class="cc-value">' + c.value + '</div>'
-      + '<div class="cc-thresh">' + c.thresh + '</div>'
-      + '</div>'
-    ).join('');
+    cg.innerHTML = condRowsHtml(cells2, {rh:cur.relative_humidity_2m, wind:cur.wind_speed_10m, gust:curGust,
+      deg:cur.wind_direction_10m, temp:cur.temperature_2m, precip:cur.precipitation_probability, vi:viData.vi, viObj:viData}, rxActive);
 
     // Fuels row — below main conditions grid
     const fuelsEl = document.getElementById('fuels' + idx);
@@ -11348,7 +11410,7 @@ function renderUnits(){
         <div class="rx-window-summary" id="rxws${i}"><span class="rxws-label">Loading forecast…</span></div>
       </div>
       <div class="cond-section"><div class="cond-grid" id="cg${i}">
-        ${Array(8).fill('<div class="cond-cell na"><div class="cc-label">—</div><div class="cc-value">—</div></div>').join('')}
+        <div class="cr na"><span class="cr-l">⟳</span><span class="cr-v">—</span><span class="cr-b"></span><span class="cr-t"></span></div>
       </div></div>
       <div id="alerts${i}"></div>
       <div id="spotwx${i}" class="spot-wx-panel" style="display:none;"></div>
@@ -11537,21 +11599,16 @@ function renderUnits(){
 
         const cells2=[
           {label:'RH',         value:Math.round(cur.relative_humidity_2m)+'%',    thresh:rxActive.rhMin+'–'+rxActive.rhMax+'%',       status:condStatusFor(cur.relative_humidity_2m,rxActive.rhMin,rxActive.rhMax)},
-          {label:'Wind',       value:Math.round(cur.wind_speed_10m)+' mph',        thresh:rxActive.windMin+'–'+rxActive.windMax+' mph', status:condStatusFor(cur.wind_speed_10m,rxActive.windMin,rxActive.windMax)},
-          {label:'Gust',       value:curGust!=null?Math.round(curGust)+' mph':'—', thresh:rxActive.gustMax?'<'+rxActive.gustMax+' mph':'no limit', status:gustStatus},
+          {label:'Wind',       value:Math.round(cur.wind_speed_10m)+' mph',        thresh:rxActive.windMin+'–'+rxActive.windMax, status:condStatusFor(cur.wind_speed_10m,rxActive.windMin,rxActive.windMax)},
+          {label:'Gust',       value:curGust!=null?Math.round(curGust)+' mph':'—', thresh:rxActive.gustMax?'<'+rxActive.gustMax:'no limit', status:gustStatus},
           {label:'Dir',        value:dir, thresh:windDirCellText(cur.wind_direction_10m,cur.wind_speed_10m,rxActive), status:windDirStatus(cur.wind_direction_10m,cur.wind_speed_10m,rxActive)},
           {label:'Temp',       value:Math.round(cur.temperature_2m)+'°F',          thresh:'>'+rxActive.tempMin+'°F',                   status:condStatusFor(cur.temperature_2m,rxActive.tempMin,null)},
           {label:'Precip',     value:cur.precipitation_probability+'%',            thresh:'<'+rxActive.precipMax+'%',                  status:condStatusFor(cur.precipitation_probability,null,rxActive.precipMax)},
           {label:'Vent',       value:viData.vi, thresh:viData.label+viSubLine(viData), status:viData.cls==='vi-good'?'good':viData.cls==='vi-marginal'?'warn':'bad'},
           {label:'Overall',    value:verdict==='in'?'IN RX':verdict==='marginal'?'MARGINAL':'OUT', thresh:'current', status:verdict==='in'?'good':verdict==='marginal'?'warn':'bad'},
         ];
-        cg.innerHTML=cells2.map(c=>
-          '<div class="cond-cell '+c.status+'">'
-          +'<div class="cc-label">'+c.label+'</div>'
-          +'<div class="cc-value">'+c.value+'</div>'
-          +'<div class="cc-thresh">'+c.thresh+'</div>'
-          +'</div>'
-        ).join('');
+        cg.innerHTML=condRowsHtml(cells2,{rh:cur.relative_humidity_2m, wind:cur.wind_speed_10m, gust:curGust,
+          deg:cur.wind_direction_10m, temp:cur.temperature_2m, precip:cur.precipitation_probability, vi:viData.vi, viObj:viData},rxActive);
 
         // ── Fuels row ────────────────────────────────────────────────────────
         const fuelsEl=document.getElementById('fuels'+i);
