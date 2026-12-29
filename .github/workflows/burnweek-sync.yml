@@ -53,16 +53,19 @@ jobs:
           git pull --rebase --quiet
           git push
       - name: Get the current shared data copy
+        if: ${{ !cancelled() }}   # weather keeps refreshing even if the sheet pull fails
         uses: actions/checkout@v4
         continue-on-error: true
         with:
           ref: wxcache
           path: wxcache
       - name: Refresh forecasts, RAWS and AQI
+        if: ${{ !cancelled() }}   # weather keeps refreshing even if the sheet pull fails
         env:
           AIRNOW_KEY: ${{ secrets.AIRNOW_KEY }}
         run: node scripts/burnweek/precache.js data/burnweek2027_units.json wxcache/burnweek2027
       - name: Publish the shared data copy (single commit, replaced each run)
+        if: ${{ !cancelled() }}   # weather keeps refreshing even if the sheet pull fails
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

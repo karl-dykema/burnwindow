@@ -2076,10 +2076,23 @@ const EVENT_SYNC_MS=5*60*1000;                             // app re-checks ever
 
 // Merge the sheet's units with this device's extras (matched by name)
 const LOCAL_UNIT_FIELDS=['lastBurn','fuelType','slope','curing','burnOkWithSnow','burnDay'];
+// Units missing from one sheet copy (row cut/re-pasted, coordinates briefly
+// unparseable) park their extras in a stash, so they come back with the unit.
 function mergeSheetUnits(sheetUnits, localUnits){
-  const byName={}; (localUnits||[]).forEach(u=>{ byName[u.name.trim().toLowerCase()]=u; });
+  const nk=n=>String(n||'').trim().toLowerCase();
+  const sk=(typeof EVENT_ID!=='undefined'&&EVENT_ID&&typeof localStorage!=='undefined')?'bw_unitstash_'+EVENT_ID:null;
+  let stash={}; if(sk) try{ stash=JSON.parse(localStorage.getItem(sk)||'{}')||{}; }catch(e){}
+  const byName={...stash}; (localUnits||[]).forEach(u=>{ byName[nk(u.name)]=u; });
+  const inSheet=new Set((sheetUnits||[]).map(su=>nk(su.name)));
+  (localUnits||[]).forEach(lu=>{
+    if(inSheet.has(nk(lu.name))) return;
+    const x={name:lu.name}; LOCAL_UNIT_FIELDS.forEach(k=>{ if(lu[k]!=null) x[k]=lu[k]; }); if(lu.rx) x.rx=lu.rx;
+    if(Object.keys(x).length>1) stash[nk(lu.name)]=x;
+  });
+  inSheet.forEach(n=>{ delete stash[n]; });
+  if(sk) try{ localStorage.setItem(sk, JSON.stringify(stash)); }catch(e){}
   return (sheetUnits||[]).map(su=>{
-    const lu=byName[su.name.trim().toLowerCase()]||{};
+    const lu=byName[nk(su.name)]||{};
     const u={ name:su.name, lat:su.lat, lon:su.lon, acres:su.acres, habitat:su.habitat||'', info:su.info||null, dirOverride:null, fromSheet:true };
     LOCAL_UNIT_FIELDS.forEach(k=>{ if(lu[k]!=null) u[k]=lu[k]; });
     const rx={...(lu.rx||{})}; delete rx.dirs; delete rx.dirsM;      // device's Rx numbers…
@@ -2100,6 +2113,7 @@ async function syncEventUnits(){
     if(!r.ok) throw new Error('HTTP '+r.status);
     const d=await r.json();
     if(!Array.isArray(d.units)) throw new Error('bad unit file');
+    if(!d.units.length && units.length) throw new Error('unit file is empty; keeping current units');
     const prev=eventSheet();
     localStorage.setItem(EVENT_SHEET_KEY, JSON.stringify({...d, fetchedAt:Date.now()}));
     if(!prev||prev.hash!==d.hash||units.length!==d.units.length){
@@ -3698,7 +3712,7 @@ function unitUsesGlobalField(unit){
     ||rx.tempMin==null||rx.precipMax==null||!rx.dirs||!rx.dirs.length;
 }
 
-const GRX_KEY = 'bw_globalrx_v1';
+const GRX_KEY = EVENT ? 'bw_globalrx_'+EVENT_ID : 'bw_globalrx_v1';  // event: everyone on the same default Rx
 
 function saveGlobalRx(){
   try{
@@ -5279,11 +5293,12 @@ async function fetchUnitAQI(unitIdx, lat, lon){
     return ' · 🌬 ' + Math.round(w80) + ' mph ' + degToDir(wd) + ' transport';
   }
 
-  function renderAqiStrip(aqi, paramName, area, sourceLabel, skipCache){
-    // Cache successful fetches; skipCache=true when serving from cache itself
+  function renderAqiStrip(aqi, paramName, area, sourceLabel, skipCache, fetchedTs){
+    // Cache successful fetches; skipCache=true when serving from cache itself.
+    // fetchedTs: when the shared copy was fetched, so its age isn't reset here.
     if(!skipCache){
       try{ localStorage.setItem(aqiCacheKey, JSON.stringify({
-        ts: Date.now(), aqi, param: paramName, area, source: sourceLabel
+        ts: fetchedTs || Date.now(), aqi, param: paramName, area, source: sourceLabel
       })); }catch(e){}
     }
     const ac = aqiClass(aqi);
@@ -5312,7 +5327,7 @@ async function fetchUnitAQI(unitIdx, lat, lon){
     const a = pc?.units?.[lat+'_'+lon];
     if(a && Date.now()-Date.parse(pc.fetchedAt) < 2*AQI_TTL){
       el.style.display = '';
-      renderAqiStrip(a.aqi, a.param, a.area, a.source);
+      renderAqiStrip(a.aqi, a.param, a.area, a.source, false, Date.parse(pc.fetchedAt));
       return;
     }
     if(!key){ el.style.display='none'; return; }
@@ -12157,6 +12172,8 @@ function saveUnit(){
   const burnOkWithSnow=document.getElementById('uBurnOkWithSnow')?.checked||false;
   const u={name,lat,lon,acres,lastBurn,habitat,fuelType,slope,curing,burnOkWithSnow:burnOkWithSnow||undefined,rx:Object.keys(unitRx).length?unitRx:null,dirOverride:null};
   if(editIdx>=0&&units[editIdx]?.info) u.info=units[editIdx].info; // keep planning-sheet fields
+  if(editIdx>=0&&units[editIdx]?.burnDay) u.burnDay=units[editIdx].burnDay;
+  if(editIdx>=0&&units[editIdx]?.fromSheet) u.fromSheet=true;
 
   // Detect whether lat/lon changed — if so we need a full re-render with new
   // weather fetch; if only prescription fields changed, use the fast rx-only path
@@ -12393,15 +12410,21 @@ function printGNG(){
 }
 
 // ═══ BURN LOG ════════════════════════════════════════════════════════════
+// Event logs follow the unit's name (sheet syncs can reorder units) and never
+// mix with the person's everyday logs, which stay keyed by card position.
+function burnLogKey(unitIdx){
+  if(!EVENT) return 'bw_log_'+unitIdx;
+  return 'bw_log_'+EVENT_ID+'_'+String(units[unitIdx]?.name||unitIdx).trim().toLowerCase();
+}
 let logUnitIdx=-1;
 
 function getBurnLog(unitIdx){
-  try{ return JSON.parse(localStorage.getItem('bw_log_'+unitIdx)||'[]'); }catch(e){return[];}
+  try{ return JSON.parse(localStorage.getItem(burnLogKey(unitIdx))||'[]'); }catch(e){return[];}
 }
 function saveBurnLogEntry(unitIdx, entry){
   const log=getBurnLog(unitIdx);
   log.unshift(entry);
-  try{ localStorage.setItem('bw_log_'+unitIdx, JSON.stringify(log)); }catch(e){}
+  try{ localStorage.setItem(burnLogKey(unitIdx), JSON.stringify(log)); }catch(e){}
 }
 
 function openBurnLog(idx){
@@ -12474,7 +12497,7 @@ function deleteBurnLog(unitIdx, logIdx){
   if(!confirm('Delete this log entry?')) return;
   const log=getBurnLog(unitIdx);
   log.splice(logIdx,1);
-  try{ localStorage.setItem('bw_log_'+unitIdx, JSON.stringify(log)); }catch(e){}
+  try{ localStorage.setItem(burnLogKey(unitIdx), JSON.stringify(log)); }catch(e){}
   renderLogEntries(unitIdx);
 }
 

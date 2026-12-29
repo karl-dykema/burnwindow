@@ -314,6 +314,12 @@ console.log('\nBurn Week sheet sync (sheet units merged with device extras)');
   check('sheet wins on location and wind grades', m[0].lat === 43.7998 && m[0].rx.dirs.join() === 'N,SW' && m[0].rx.dirsM.join() === 'SW', JSON.stringify(m[0].rx));
   check('device keeps its burn log date, fuel type and Rx numbers', m[0].lastBurn === '2027-05-03' && m[0].fuelType === 'O-1b' && m[0].rx.rhMin === 30);
   check('no sheet data → no units (never the demo units)', B.mergeSheetUnits(undefined, local).length === 0);
+  // A unit that drops out of one sheet copy keeps its device extras for when it returns
+  B.__ctx.EVENT_ID = 'test';
+  const gone = B.mergeSheetUnits([sheet[1]], m);
+  const back = B.mergeSheetUnits(sheet, gone);
+  check('unit missing from one sheet copy gets its burn date, fuel and Rx back when it returns',
+    gone.length === 1 && back[0].lastBurn === '2027-05-03' && back[0].fuelType === 'O-1b' && back[0].rx.rhMin === 30, JSON.stringify(back[0]));
 }
 
 // ─────────────────────────────────────────────────────────────────────────

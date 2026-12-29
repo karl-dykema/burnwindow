@@ -5,8 +5,9 @@
 // Location order: COORDINATES column in the sheet → address (US Census
 // geocoder) → unit name (OpenStreetMap Nominatim) → locations file.
 // data/<event>_locations.json holds hand-checked locations ("manual": true,
-// always win over a lookup) and remembers lookups so each name is looked up
-// once. Units still without a location are listed in "unlocated".
+// always win over a lookup) and remembers lookups, so each name is looked up
+// once, and again if its ADDRESS changes. Units still without a location are
+// listed in "unlocated".
 //
 // The output only changes (and only gets committed) when the units change.
 // Usage: node build.js ROWS.json EVENT_ID
@@ -40,9 +41,10 @@ async function osm(q) {
   return ok ? { lat: +(+ok.lat).toFixed(5), lon: +(+ok.lon).toFixed(5), source: 'OSM: ' + ok.display_name.split(',')[0] } : null;
 }
 async function locate(u) {
-  const k = key(u.name), hit = locs[k];
-  if (hit?.manual || (hit && !hit.miss)) return hit;
-  if (hit?.miss && Date.now() - Date.parse(hit.at) < 3 * 864e5) return null; // retry misses every 3 days
+  const k = key(u.name), hit = locs[k], addr = (u.addr || '').trim();
+  const sameAddr = hit && (hit.addr || '') === addr;   // address edited in the sheet → look it up again
+  if (hit?.manual || (hit && !hit.miss && (sameAddr || !addr))) return hit;
+  if (hit?.miss && sameAddr && Date.now() - Date.parse(hit.at) < 3 * 864e5) return null; // retry misses every 3 days
   let r = null;
   try {
     if (u.addr) r = await census(u.addr);
@@ -50,14 +52,16 @@ async function locate(u) {
     const county = (u.info?.county || PARTNER_COUNTY[u.info?.partner] || '').trim();
     if (!r && county) r = await osm(`${base}, ${county} County, Michigan`);
     if (!r) r = await osm(`${base}, Michigan`);
-  } catch (e) { console.warn('lookup failed for', u.name, e.message); return hit || null; }
-  locs[k] = r ? { ...r, name: u.name, at: new Date().toISOString() } : { miss: true, name: u.name, at: new Date().toISOString() };
+  } catch (e) { console.warn('lookup failed for', u.name, e.message); return hit && !hit.miss ? hit : null; }
+  const stamp = { name: u.name, addr, at: new Date().toISOString() };
+  locs[k] = r ? { ...r, ...stamp } : { miss: true, ...stamp };
   return r;
 }
 
 (async () => {
   const units = B.planningRowsToUnits(rows);
   if (!units) throw new Error('no BURN UNIT NAME header in tab ' + tab);
+  if (!units.length) throw new Error('tab ' + tab + ' has no unit rows; keeping the last unit file');
   const out = [], unlocated = [];
   for (const r of units) {
     const u = { name: r.name, lat: r.lat, lon: r.lon, acres: r.acres, habitat: r.habitat, rx: r.rx, info: r.info || {} };

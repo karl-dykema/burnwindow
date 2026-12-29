@@ -32,6 +32,8 @@ def as_displayed(v, fmt):
     f = re.sub(r"\[[^\]]*\]|\\|\"", "", f)
     if not re.search(r"[dmy]", f):
         return v.date().isoformat() if isinstance(v, datetime.datetime) else str(v)
+    if re.search(r"h|s|am/pm|a/p", f):   # has a time part: plain date + time, not rebuilt text
+        return v.strftime("%Y-%m-%d %H:%M") if isinstance(v, datetime.datetime) else v.isoformat()
     parts = {"yyyy": f"{v.year:04d}", "yy": f"{v.year % 100:02d}", "mmmm": v.strftime("%B"),
              "mmm": v.strftime("%b"), "mm": f"{v.month:02d}", "m": str(v.month),
              "dd": f"{v.day:02d}", "d": str(v.day)}

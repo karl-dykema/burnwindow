@@ -74,19 +74,27 @@ async function aqi() {
   if (!key) return console.log('aqi: no AIRNOW_KEY, skipped');
   if (age(readJ('aqi.json')) < AQI_EVERY) return console.log('aqi: fresh');
   const pick = rows => rows.find(r => (r.parameterName ?? r.ParameterName) === 'PM2.5') || rows.find(r => /ozone/i.test(r.parameterName ?? r.ParameterName ?? '')) || rows[0];
-  const shape = (r, source) => ({ aqi: r.nowcastAQI ?? r.aqi ?? r.AQI, param: (r.parameterName ?? r.ParameterName) === 'OZONE' ? 'Ozone' : (r.parameterName ?? r.ParameterName),
+  // Category-only forecast rows (AQI -1 or no number): estimate from the
+  // category, as the app does; rows with neither are skipped.
+  const num = r => { const v = r.nowcastAQI ?? r.aqi ?? r.AQI, c = r.categoryNumber ?? r.Category?.Number;
+    return v >= 0 ? v : (c ? (c - 1) * 50 + 1 : null); };
+  const shape = (r, source) => num(r) == null ? null : ({ aqi: num(r), param: (r.parameterName ?? r.ParameterName) === 'OZONE' ? 'Ozone' : (r.parameterName ?? r.ParameterName),
     area: (r.reportingAreaName ?? r.reportingArea ?? r.ReportingArea ?? '') + ((r.stateCode ?? r.StateCode) ? ', ' + (r.stateCode ?? r.StateCode) : ''), source });
   const date = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Detroit' });
-  const out = {};
+  // A unit whose request fails keeps its last reading if under 2 h old
+  const prev = readJ('aqi.json'), out = {};
   for (const u of units) {
+    if (typeof u.lat !== 'number' || typeof u.lon !== 'number') continue;
+    if (prev?.units?.[ll(u)] && age(prev) < 2 * 36e5) out[ll(u)] = prev.units[ll(u)];
     const q = `?format=application/json&latitude=${u.lat.toFixed(4)}&longitude=${u.lon.toFixed(4)}&API_KEY=${encodeURIComponent(key)}`;
     try {
       let rows = await (await fetch('https://www.airnowapi.org/aq/observation/current/ziplatlong/' + q)).json();
-      if (Array.isArray(rows) && rows.length) out[ll(u)] = shape(pick(rows), 'AIR QUALITY (obs)');
-      else {
+      let a = Array.isArray(rows) && rows.length ? shape(pick(rows), 'AIR QUALITY (obs)') : null;
+      if (!a) {
         rows = await (await fetch('https://www.airnowapi.org/aq/forecast/current/' + q + '&date=' + date)).json();
-        if (Array.isArray(rows) && rows.length) out[ll(u)] = shape(pick(rows), 'AIR QUALITY (fcst)');
+        if (Array.isArray(rows) && rows.length) a = shape(pick(rows), 'AIR QUALITY (fcst)');
       }
+      if (a) out[ll(u)] = a;
     } catch (e) { console.warn('aqi failed', u.name, e.message); }
     await sleep(300);
   }
